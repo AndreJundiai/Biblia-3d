@@ -34,7 +34,7 @@ export class Crowd {
     hoodMat.side = THREE.DoubleSide;
     this.robes = new THREE.InstancedMesh(FIGURE_GEO.robe, robeMat, count);
     // Rostos: um InstancedMesh por tipo de rosto (homem barbado, mulher, romano barbeado)
-    this.faceKinds = ['man', 'woman', 'roman'];
+    this.faceKinds = ['man', 'woman', 'roman', 'youth'];
     this.headSets = this.faceKinds.map(k => new THREE.InstancedMesh(FIGURE_GEO.head, skinMaterial(0xffffff, k), count));
     this.face = new Uint8Array(count);
     this.hoods = new THREE.InstancedMesh(FIGURE_GEO.hood, hoodMat, count);
@@ -58,7 +58,7 @@ export class Crowd {
       c.set(k === 1 ? 0x8a2418 : palette[Math.floor(this.r() * palette.length)]);
       this.robes.setColorAt(i, c);
       c.set(SKIN_TONES[Math.floor(this.r() * SKIN_TONES.length)]);
-      this.face[i] = this.kind[i] === 1 ? 2 : this.r() < 0.42 ? 1 : 0;
+      this.face[i] = this.kind[i] === 1 ? 2 : (() => { const q = this.r(); return q < 0.42 ? 1 : q < 0.6 ? 3 : 0; })();
       for (const hs of this.headSets) hs.setColorAt(i, c);
       c.set(k === 1 ? 0x777b80 : k === 2 ? 0xa82a1c : palette[Math.floor(this.r() * palette.length)]);
       this.hoods.setColorAt(i, c);

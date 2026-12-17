@@ -26,7 +26,8 @@ export class Player {
     this.shake = 0;
     this.speedMul = 1;
 
-    this.model = figure({ robe: 0x8a6a48, skin: 0x9e6b47, hood: 0x5d6b8a });
+    // A Testemunha: rosto jovem, sem barba, pele morena clara
+    this.model = figure({ robe: 0x8a6a48, skin: 0xc4906a, hood: 0x5d6b8a, face: 'youth' });
     // Cajado de viajante
     const staff = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.03, 1.9, 6), new THREE.MeshStandardMaterial({ color: 0x5a3f28, roughness: 0.9 }));
     staff.position.set(0.38, 0.95, 0.1);

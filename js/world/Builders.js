@@ -432,6 +432,10 @@ const skinGeo = (() => {
   neck.translate(0, 1.52, 0);
   const parts = [head, nose, neck];
   for (const s of [-1, 1]) {
+    const ear = flatUV(new THREE.SphereGeometry(0.035, 8, 6));
+    ear.scale(0.45, 1.25, 0.8);
+    ear.translate(s * 0.138, 1.665, -0.01);
+    parts.push(ear);
     const hand = flatUV(new THREE.SphereGeometry(0.05, 8, 6));
     hand.scale(0.8, 1.1, 0.9);
     hand.translate(s * 0.35, 0.83, 0.12);
@@ -451,6 +455,8 @@ export const FIGURE_GEO = {
 };
 
 // Textura de rosto (equiretangular): o branco é tingido pela cor da pele de cada pessoa.
+// Tipos: 'man' (barba cheia), 'elder' (barba grisalha), 'woman', 'roman' (barbeado),
+// 'youth' (jovem sem barba, cabelo curto com laterais raspadas — usado na Testemunha).
 const faceCache = {};
 export function faceTexture(kind = 'man') {
   if (faceCache[kind]) return faceCache[kind];
@@ -459,41 +465,77 @@ export function faceTexture(kind = 'man') {
   const g = cv.getContext('2d');
   g.fillStyle = '#ffffff'; g.fillRect(0, 0, 512, 256);
   const cx = 128; // u = 0.25 → frente (+z)
-  const hair = kind === 'elder' ? '#d8d2c8' : '#2a1c12';
+  const hair = kind === 'elder' ? '#d8d2c8' : kind === 'youth' ? '#1c120c' : '#2a1c12';
+  const ell = (x, y, rx, ry, color, rot = 0) => { g.fillStyle = color; g.beginPath(); g.ellipse(x, y, rx, ry, rot, 0, Math.PI * 2); g.fill(); };
+
+  // Volume: sombras suaves de bochechas, têmporas e queixo
+  const shade = (x, y, r, a) => { const gr = g.createRadialGradient(x, y, 0, x, y, r); gr.addColorStop(0, `rgba(120,70,50,${a})`); gr.addColorStop(1, 'rgba(120,70,50,0)'); g.fillStyle = gr; g.fillRect(x - r, y - r, r * 2, r * 2); };
+  for (const s of [-1, 1]) { shade(cx + s * 44, 145, 26, 0.22); shade(cx + s * 50, 100, 22, 0.15); }
+  shade(cx, 178, 22, 0.15);
+  const glow = (x, y, r, a) => { const gr = g.createRadialGradient(x, y, 0, x, y, r); gr.addColorStop(0, `rgba(255,240,225,${a})`); gr.addColorStop(1, 'rgba(255,240,225,0)'); g.fillStyle = gr; g.fillRect(x - r, y - r, r * 2, r * 2); };
+  glow(cx, 92, 26, 0.5); glow(cx, 132, 8, 0.6); for (const s of [-1, 1]) glow(cx + s * 30, 138, 12, 0.35);
+
   // Cabelo
   g.fillStyle = hair;
-  g.fillRect(0, 0, 512, kind === 'woman' ? 92 : 80);
-  g.fillRect(cx + 70, 0, 512 - 140, kind === 'woman' ? 230 : 150); // nuca/costas
-  g.beginPath(); g.ellipse(cx, 82, 62, 22, 0, 0, Math.PI); g.fill(); // linha da testa
-  // Sombra suave das órbitas
-  g.fillStyle = 'rgba(120,80,60,0.25)';
-  for (const s of [-1, 1]) { g.beginPath(); g.ellipse(cx + s * 22, 118, 16, 9, 0, 0, Math.PI * 2); g.fill(); }
-  // Sobrancelhas
-  g.strokeStyle = hair === '#d8d2c8' ? '#8a8278' : '#24160c'; g.lineWidth = 5; g.lineCap = 'round';
-  for (const s of [-1, 1]) { g.beginPath(); g.moveTo(cx + s * 10, 104); g.quadraticCurveTo(cx + s * 22, 98, cx + s * 34, 106); g.stroke(); }
-  // Olhos
-  for (const s of [-1, 1]) {
-    g.fillStyle = '#f4efe6'; g.beginPath(); g.ellipse(cx + s * 22, 119, 10, 5.5, 0, 0, Math.PI * 2); g.fill();
-    g.fillStyle = '#3a2414'; g.beginPath(); g.arc(cx + s * 22, 119, 4.6, 0, Math.PI * 2); g.fill();
-    g.fillStyle = '#000'; g.beginPath(); g.arc(cx + s * 22, 119, 2, 0, Math.PI * 2); g.fill();
-    g.strokeStyle = '#1a0e06'; g.lineWidth = 2; g.beginPath(); g.ellipse(cx + s * 22, 118, 10.5, 6, 0, Math.PI, Math.PI * 2); g.stroke();
+  if (kind === 'youth') {
+    g.fillRect(0, 0, 512, 66);
+    g.beginPath(); g.ellipse(cx, 66, 58, 16, 0, 0, Math.PI); g.fill();     // franja curta
+    g.fillStyle = 'rgba(28,18,12,0.45)';                                    // laterais raspadas (degradê)
+    g.fillRect(cx + 56, 60, 512 - 112, 60);
+    g.fillRect(cx + 70, 60, 512 - 140, 80);
+    g.fillStyle = hair; g.fillRect(cx + 90, 0, 512 - 180, 100);            // topo/nuca
+  } else {
+    g.fillRect(0, 0, 512, kind === 'woman' ? 92 : 80);
+    g.fillRect(cx + 70, 0, 512 - 140, kind === 'woman' ? 230 : 150);
+    g.beginPath(); g.ellipse(cx, 82, 62, 22, 0, 0, Math.PI); g.fill();
   }
-  // Nariz (sombra) e boca
-  g.fillStyle = 'rgba(110,70,50,0.35)'; g.beginPath(); g.ellipse(cx, 136, 7, 4, 0, 0, Math.PI * 2); g.fill();
-  g.fillStyle = kind === 'woman' ? '#9a4a40' : '#7a4434';
-  g.beginPath(); g.ellipse(cx, 152, 12, 3.5, 0, 0, Math.PI * 2); g.fill();
-  // Barba (homens), cheia como era costume entre judeus do séc. I
-  if (kind !== 'woman' && kind !== 'roman') {
+  // Órbitas
+  for (const s of [-1, 1]) ell(cx + s * 22, 118, 16, 9, 'rgba(110,70,55,0.28)');
+  // Sobrancelhas (grossas e escuras no jovem)
+  g.strokeStyle = kind === 'elder' ? '#8a8278' : '#1e120a'; g.lineCap = 'round';
+  g.lineWidth = kind === 'youth' ? 7 : kind === 'woman' ? 3.5 : 5;
+  for (const s of [-1, 1]) { g.beginPath(); g.moveTo(cx + s * 9, 105); g.quadraticCurveTo(cx + s * 22, 98, cx + s * 35, 104); g.stroke(); }
+  // Olhos amendoados com pálpebras
+  for (const s of [-1, 1]) {
+    const ex = cx + s * 22, ey = 119;
+    g.fillStyle = '#f2ece2';
+    g.beginPath(); g.moveTo(ex - 11, ey); g.quadraticCurveTo(ex, ey - 8, ex + 11, ey); g.quadraticCurveTo(ex, ey + 6, ex - 11, ey); g.fill();
+    ell(ex, ey, 4.8, 4.8, '#3b2416'); ell(ex, ey, 2.2, 2.2, '#0a0604'); ell(ex - 1.4, ey - 1.6, 1.1, 1.1, '#ffffff');
+    g.strokeStyle = '#140a04'; g.lineWidth = 2.4;
+    g.beginPath(); g.moveTo(ex - 12, ey + 0.5); g.quadraticCurveTo(ex, ey - 9, ex + 12, ey - 0.5); g.stroke();   // pálpebra superior
+    g.strokeStyle = 'rgba(90,50,35,0.6)'; g.lineWidth = 1.2;
+    g.beginPath(); g.moveTo(ex - 9, ey + 3); g.quadraticCurveTo(ex, ey + 7, ex + 10, ey + 2); g.stroke();       // pálpebra inferior
+    g.strokeStyle = 'rgba(90,50,35,0.35)'; g.lineWidth = 1.5;
+    g.beginPath(); g.moveTo(ex - 10, ey - 7); g.quadraticCurveTo(ex, ey - 13, ex + 11, ey - 6); g.stroke();     // dobra
+  }
+  // Nariz: sombra lateral e narinas
+  g.strokeStyle = 'rgba(110,65,45,0.35)'; g.lineWidth = 2;
+  g.beginPath(); g.moveTo(cx - 6, 112); g.quadraticCurveTo(cx - 8, 130, cx - 10, 136); g.stroke();
+  for (const s of [-1, 1]) ell(cx + s * 6, 138, 3.2, 2, 'rgba(70,35,25,0.55)');
+  // Boca: lábio superior mais escuro, inferior cheio e avermelhado
+  const lipTop = kind === 'woman' ? '#a24a44' : kind === 'youth' ? '#a8504a' : '#83483a';
+  const lipBot = kind === 'woman' ? '#c0645a' : kind === 'youth' ? '#c46a60' : '#9a5a4a';
+  g.fillStyle = lipTop;
+  g.beginPath(); g.moveTo(cx - 14, 153); g.quadraticCurveTo(cx - 6, 146, cx, 149); g.quadraticCurveTo(cx + 6, 146, cx + 14, 153); g.quadraticCurveTo(cx, 154, cx - 14, 153); g.fill();
+  g.fillStyle = lipBot;
+  g.beginPath(); g.moveTo(cx - 13, 153.5); g.quadraticCurveTo(cx, 164, cx + 13, 153.5); g.quadraticCurveTo(cx, 155, cx - 13, 153.5); g.fill();
+  ell(cx - 2, 157, 4, 1.5, 'rgba(255,230,220,0.35)');
+  g.strokeStyle = 'rgba(60,25,20,0.7)'; g.lineWidth = 1.3;
+  g.beginPath(); g.moveTo(cx - 14, 153); g.quadraticCurveTo(cx, 155.5, cx + 14, 153); g.stroke();
+  // Barba (homens e anciãos), cheia como era costume entre judeus do séc. I
+  if (kind === 'man' || kind === 'elder') {
     g.fillStyle = hair;
     g.beginPath();
     g.moveTo(cx - 62, 110); g.quadraticCurveTo(cx - 58, 150, cx - 30, 178);
     g.quadraticCurveTo(cx, 200, cx + 30, 178); g.quadraticCurveTo(cx + 58, 150, cx + 62, 110);
     g.lineTo(cx + 46, 112); g.quadraticCurveTo(cx + 40, 140, cx + 20, 146);
     g.lineTo(cx - 20, 146); g.quadraticCurveTo(cx - 40, 140, cx - 46, 112); g.closePath(); g.fill();
-    // Bigode
-    g.beginPath(); g.ellipse(cx, 146, 20, 5, 0, 0, Math.PI * 2); g.fill();
-    // Boca por cima do bigode
-    g.fillStyle = '#6a3a2c'; g.beginPath(); g.ellipse(cx, 155, 10, 3, 0, 0, Math.PI * 2); g.fill();
+    ell(cx, 145, 20, 5, hair);
+    g.fillStyle = lipBot; g.beginPath(); g.ellipse(cx, 156, 9, 3, 0, 0, Math.PI * 2); g.fill();
+  } else if (kind === 'youth' || kind === 'roman') {
+    // Sombra leve de barba feita
+    g.fillStyle = 'rgba(60,40,30,0.08)';
+    g.beginPath(); g.ellipse(cx, 160, 40, 26, 0, 0, Math.PI * 2); g.fill();
   }
   const t = new THREE.CanvasTexture(cv);
   t.colorSpace = THREE.SRGBColorSpace;
@@ -539,7 +581,7 @@ export function randomFigure(seed, opts = {}) {
     skin: SKIN_TONES[Math.floor(r() * SKIN_TONES.length)],
     hood: r() < 0.6 ? PIGMENTS[Math.floor(r() * PIGMENTS.length)] : null,
     scale: 0.92 + r() * 0.14,
-    face: r() < 0.4 ? 'woman' : r() < 0.15 ? 'elder' : 'man',
+    face: r() < 0.4 ? 'woman' : r() < 0.25 ? 'youth' : r() < 0.15 ? 'elder' : 'man',
     ...opts,
   });
 }
