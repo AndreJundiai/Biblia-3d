@@ -1,0 +1,47 @@
+# Arquitetura — da especificação UE5 para a versão Web (GitHub Pages)
+
+A especificação original do projeto mira a **Unreal Engine 5** (C++20, Lumen, Nanite, World Partition,
+MetaHumans, Mass Entity, Niagara, Chaos, MetaSounds). A UE5 **não exporta para a Web**: o export HTML5
+foi removido na UE 4.24, e o Pixel Streaming precisa de servidores com GPU. O GitHub Pages só hospeda
+arquivos estáticos, então a versão jogável publicada aqui é uma implementação WebGL (Three.js) que
+mantém a mesma divisão de módulos, para que o design e os dados possam ser levados depois para a UE5.
+
+## Correspondência de sistemas
+
+| Especificação UE5 | Implementação Web | Arquivo |
+|---|---|---|
+| `NT_Core`: estado global, save, progressão canônica | `GameState` (eventos, missões, virtudes, cartas, localStorage) | `js/core/GameState.js` |
+| `NT_WorldStreaming`: World Partition / Level Streaming | `World` por região: carrega, constrói e descarta a GPU a cada troca, atrás de um fade | `js/world/World.js`, `js/main.js` (`loadRegion`) |
+| Lumen + ciclo dia/noite pela latitude | Céu Rayleigh/Mie (`Sky`), sol calculado para 31,8° N, sombras PCF que seguem o jogador, névoa exponencial, ACES | `js/world/Environment.js` |
+| Nanite / fotogrametria | Geometria procedural e texturas geradas em canvas (cantaria herodiana com margem rebaixada, basalto, mármore) | `js/world/Materials.js`, `js/world/Builders.js` |
+| Water System / Gerstner Waves | Gerstner de 4 ondas no vertex shader do `MeshStandardMaterial` + mesma soma na CPU para flutuação do barco | `js/world/Water.js` |
+| `NT_CrowdAI`: Mass Entity + State Trees | Estrutura de arrays (SoA), `InstancedMesh`, hash espacial para separação, estados WANDER/GATHER/KNEEL/FLEE/PATROL/CHASE, cone de visão para furtividade | `js/crowd/Crowd.js` |
+| `NT_DialogueAndLore` | Diálogos com `r: 'Mt 5:3'`, escolhas que alteram virtudes e flags, desbloqueio do códice | `js/dialogue/Dialogue.js`, `js/data/codex.js` |
+| `NT_ApocalypseVFX`: Niagara, volumétricos, Chaos | Emissores de partículas em shader, trilhas de cometa, feixes de luz com fresnel, bloom (UnrealBloomPass), tremor de câmera | `js/vfx/Particles.js`, `js/regions/visao.js` |
+| MetaHumans + Chaos Cloth | Figuras estilizadas (túnica em torno, capuz) com pigmentos e tons de pele do Levante e de Roma; balanço procedural | `js/world/Builders.js` |
+| MetaSounds | WebAudio: drone modal, lira Karplus-Strong, reverb de convolução, ruído filtrado para vento/ondas/multidão, shofar | `js/audio/AudioEngine.js` |
+
+## Regras de memória e desempenho aplicadas
+
+- Uma região viva por vez; `World.clear()` descarta geometrias e materiais ao trocar.
+- Multidões em 3 draw calls (`InstancedMesh` de túnica, cabeça e capuz) por multidão.
+- Pedras e props repetidos instanciados; colisão 2.5D barata (caixas giradas, círculos, plataformas, rampas).
+- `renderer.compile()` antes de revelar a região, para evitar engasgos de compilação de shader.
+- Qualidade Alta/Baixa (pixel ratio, resolução de sombra, bloom) no menu de pausa; padrão Baixa em telas touch.
+
+## Como adicionar uma região
+
+Crie `js/regions/minha-regiao.js` exportando:
+
+```js
+export default {
+  id, act, title, ref, era,
+  env: { fixedTime, time, fog, fogColor, vision? },
+  mood: { root, scale, density, wind, crowd, waves },
+  spawn: { x, z, heading },
+  build(ctx) { /* terreno, construções, multidões, ctx.world.interact({...}) */ },
+  objective(state) { return 'texto do objetivo'; },
+};
+```
+
+Registre-a em `REGIONS` (`js/main.js`) e em `GEO` (`js/ui/MapView.js`).

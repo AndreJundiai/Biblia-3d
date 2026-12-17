@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+  <title>Testemunha — Novo Testamento 3D</title>
+  <meta name="description" content="Jogo 3D no navegador: de Mateus a Apocalipse. Belém, Galileia, Jerusalém, Damasco, Éfeso, Roma, Patmos e a Nova Jerusalém.">
+  <link rel="stylesheet" href="css/style.css">
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "./js/vendor/three.module.min.js",
+        "three/addons/": "./js/vendor/addons/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <canvas id="game"></canvas>
+
+  <!-- Transição entre regiões (streaming) -->
+  <div id="fade" class="visible"></div>
+
+  <!-- Cartão de capítulo -->
+  <div id="chapter-card" class="hidden">
+    <div class="act"></div>
+    <div class="title"></div>
+    <div class="ref"></div>
+  </div>
+
+  <!-- Tela título -->
+  <div id="title-screen">
+    <div class="title-box">
+      <div class="subtitle">De Mateus a Apocalipse</div>
+      <h1>TESTEMUNHA</h1>
+      <p class="tagline">Um jogo 3D sobre o Novo Testamento, no século I d.C.</p>
+      <div class="menu">
+        <button id="btn-new">Nova jornada</button>
+        <button id="btn-continue" disabled>Continuar</button>
+        <button id="btn-chapters">Escolher capítulo</button>
+      </div>
+      <div id="chapter-list" class="hidden"></div>
+      <div class="controls-help">
+        <b>WASD</b> mover · <b>Shift</b> correr · <b>Ctrl/C</b> agachar · <b>Arrastar mouse</b> câmera ·
+        <b>E</b> interagir · <b>J</b> códice · <b>M</b> mapa · <b>Esc</b> pausa
+      </div>
+      <div class="loading" id="loading">Carregando…</div>
+    </div>
+  </div>
+
+  <!-- HUD -->
+  <div id="hud" class="hidden">
+    <div id="hud-top">
+      <div id="region-name"></div>
+      <div id="objective"></div>
+    </div>
+    <div id="virtues">
+      <div class="virtue" data-v="fe"><span>Fé</span><b>0</b></div>
+      <div class="virtue" data-v="esperanca"><span>Esperança</span><b>0</b></div>
+      <div class="virtue" data-v="amor"><span>Amor</span><b>0</b></div>
+      <div class="virtue" data-v="cartas"><span>Cartas</span><b>0</b></div>
+    </div>
+    <div id="prompt" class="hidden"></div>
+    <div id="toast"></div>
+    <div id="hud-buttons">
+      <button data-action="codex" title="Códice (J)">📜</button>
+      <button data-action="map" title="Mapa (M)">🗺️</button>
+      <button data-action="pause" title="Pausa (Esc)">⏸</button>
+    </div>
+  </div>
+
+  <!-- Controles touch -->
+  <div id="touch" class="hidden">
+    <div id="joystick"><div id="stick"></div></div>
+    <button id="touch-interact">E</button>
+    <button id="touch-run">⇧</button>
+  </div>
+
+  <!-- Diálogo -->
+  <div id="dialogue" class="hidden">
+    <div class="speaker"></div>
+    <div class="text"></div>
+    <div class="ref"></div>
+    <div class="choices"></div>
+    <div class="hint">Espaço / clique para continuar</div>
+  </div>
+
+  <!-- Códice -->
+  <div id="codex" class="panel hidden">
+    <div class="panel-head"><h2>Códice</h2><button class="close">✕</button></div>
+    <div class="codex-body">
+      <ul class="codex-list"></ul>
+      <article class="codex-entry"><p class="muted">Selecione uma entrada.</p></article>
+    </div>
+  </div>
+
+  <!-- Mapa -->
+  <div id="map" class="panel hidden">
+    <div class="panel-head"><h2>O Mundo Mediterrâneo — Século I</h2><button class="close">✕</button></div>
+    <canvas id="map-canvas" width="900" height="520"></canvas>
+    <p class="muted map-hint">Regiões desbloqueadas podem ser revisitadas clicando no ponto.</p>
+  </div>
+
+  <!-- Pausa -->
+  <div id="pause" class="panel hidden">
+    <div class="panel-head"><h2>Pausa</h2><button class="close">✕</button></div>
+    <div class="menu">
+      <button data-action="resume">Retomar</button>
+      <button data-action="quality">Qualidade: <span id="quality-label">Alta</span></button>
+      <button data-action="audio">Áudio: <span id="audio-label">Ligado</span></button>
+      <button data-action="title">Menu principal</button>
+      <button data-action="reset">Apagar progresso</button>
+    </div>
+  </div>
+
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>

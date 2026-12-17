@@ -1,0 +1,431 @@
+// Ponto de entrada: renderer, pós-processamento, loop principal, carregamento de regiões
+// (streaming), HUD/UI e o "contexto" de jogo exposto aos scripts de cada região.
+import * as THREE from 'three';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { GameState } from './core/GameState.js';
+import { Input } from './core/Input.js';
+import { Environment } from './world/Environment.js';
+import { World } from './world/World.js';
+import { Player } from './player/Player.js';
+import { Dialogue } from './dialogue/Dialogue.js';
+import { AudioEngine } from './audio/AudioEngine.js';
+import { emitter, lightBeam } from './vfx/Particles.js';
+import { CODEX, LETTERS } from './data/codex.js';
+import { drawMap, mapHitTest } from './ui/MapView.js';
+
+import belem from './regions/belem.js';
+import galileia from './regions/galileia.js';
+import jerusalem from './regions/jerusalem.js';
+import damasco from './regions/damasco.js';
+import efeso from './regions/efeso.js';
+import roma from './regions/roma.js';
+import patmos from './regions/patmos.js';
+import visao from './regions/visao.js';
+import novajerusalem from './regions/novajerusalem.js';
+
+export const REGIONS = [belem, galileia, jerusalem, damasco, efeso, roma, patmos, visao, novajerusalem];
+const REGION_BY_ID = Object.fromEntries(REGIONS.map(r => [r.id, r]));
+
+// ------------------------------------------------------------------ Renderer
+const canvas = document.getElementById('game');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+let quality = localStorage.getItem('testemunha-quality') || (matchMedia('(pointer: coarse)').matches ? 'baixa' : 'alta');
+
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(60, 1, 0.1, 6000);
+const composer = new EffectComposer(renderer);
+composer.addPass(new RenderPass(scene, camera));
+const bloom = new UnrealBloomPass(new THREE.Vector2(512, 512), 0.2, 0.6, 0.85);
+composer.addPass(bloom);
+composer.addPass(new OutputPass());
+
+function applyQuality() {
+  const hi = quality === 'alta';
+  renderer.setPixelRatio(hi ? Math.min(devicePixelRatio, 2) : Math.min(devicePixelRatio, 1));
+  renderer.shadowMap.enabled = true;
+  env.sun.shadow.mapSize.set(hi ? 2048 : 1024, hi ? 2048 : 1024);
+  if (env.sun.shadow.map) { env.sun.shadow.map.dispose(); env.sun.shadow.map = null; }
+  document.getElementById('quality-label').textContent = hi ? 'Alta' : 'Baixa';
+  resize();
+}
+function resize() {
+  const w = innerWidth, h = innerHeight;
+  renderer.setSize(w, h, false);
+  composer.setPixelRatio(renderer.getPixelRatio());
+  composer.setSize(w, h);
+  bloom.resolution.set(w / 2, h / 2);
+  camera.aspect = w / h;
+  camera.updateProjectionMatrix();
+}
+addEventListener('resize', resize);
+
+// ------------------------------------------------------------------ Sistemas
+const state = new GameState();
+const input = new Input(canvas);
+const env = new Environment(scene, renderer);
+const world = new World(scene);
+const player = new Player(scene, camera, input);
+const audio = new AudioEngine();
+const dialogue = new Dialogue(state, input, audio);
+applyQuality();
+
+// Chuva (tempestade no lago)
+const rain = (() => {
+  const n = 3000, pos = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) { pos[i * 3] = (Math.random() - 0.5) * 60; pos[i * 3 + 1] = Math.random() * 30; pos[i * 3 + 2] = (Math.random() - 0.5) * 60; }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  const m = new THREE.PointsMaterial({ color: 0xaabbcc, size: 0.08, transparent: true, opacity: 0, depthWrite: false });
+  const p = new THREE.Points(g, m);
+  p.frustumCulled = false;
+  scene.add(p);
+  return { p, amount: 0 };
+})();
+const lightningLight = new THREE.DirectionalLight(0xd8e4ff, 0);
+lightningLight.position.set(30, 100, -20);
+scene.add(lightningLight);
+
+// ------------------------------------------------------------------ UI
+const $ = s => document.querySelector(s);
+const ui = {
+  fade: $('#fade'), title: $('#title-screen'), hud: $('#hud'), region: $('#region-name'), objective: $('#objective'),
+  prompt: $('#prompt'), toast: $('#toast'), card: $('#chapter-card'), codex: $('#codex'), map: $('#map'), pause: $('#pause'),
+  touch: $('#touch'),
+};
+let toastTimer = 0;
+function toast(msg) {
+  ui.toast.textContent = msg;
+  ui.toast.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => ui.toast.classList.remove('show'), 3800);
+}
+dialogue.onToast = toast;
+
+function refreshHUD() {
+  const v = state.data.virtues;
+  for (const el of document.querySelectorAll('.virtue')) {
+    const k = el.dataset.v;
+    el.querySelector('b').textContent = k === 'cartas' ? `${state.data.letters.length}/${Object.keys(LETTERS).length}` : v[k];
+  }
+  if (current) {
+    ui.region.textContent = current.title;
+    ui.objective.textContent = current.objective(state, ctx);
+  }
+}
+state.on('change', refreshHUD);
+state.on('virtue', name => {
+  const el = document.querySelector(`.virtue[data-v="${name}"]`);
+  if (!el) return;
+  el.classList.remove('pulse'); void el.offsetWidth; el.classList.add('pulse');
+  toast({ fe: '+ Fé', esperanca: '+ Esperança', amor: '+ Amor' }[name]);
+});
+state.on('codex', id => { if (!dialogue.active) toast(`Códice: ${CODEX[id]?.title ?? id}`); });
+
+function sleep(ms) { return new Promise(r => setTimeout(r, ms)); }
+async function fadeTo(on, white = false, ms = 800) {
+  ui.fade.style.transitionDuration = `${ms}ms`;
+  ui.fade.classList.toggle('white', white);
+  ui.fade.classList.toggle('visible', on);
+  await sleep(ms);
+}
+
+function showCard(r) {
+  ui.card.classList.remove('hidden');
+  ui.card.querySelector('.act').textContent = r.act;
+  ui.card.querySelector('.title').textContent = r.title;
+  ui.card.querySelector('.ref').textContent = `${r.ref} · ${r.era}`;
+  ui.card.style.animation = 'none'; void ui.card.offsetWidth; ui.card.style.animation = '';
+  setTimeout(() => ui.card.classList.add('hidden'), 4600);
+}
+
+// ------------------------------------------------------------------ Contexto para regiões
+let current = null;
+let loading = false;
+let paused = true;
+let busyCount = 0;
+const ctx = {
+  scene, camera, world, state, player, env, audio,
+  busy: () => dialogue.active || loading || busyCount > 0,
+  say: async lines => {
+    player.frozen = true;
+    busyCount++;
+    try { await dialogue.play(lines); } finally { busyCount--; player.frozen = false; refreshHUD(); }
+  },
+  toast,
+  complete: id => { state.complete(id); refreshHUD(); audio.chord([0, 4, 7], 0.18); },
+  travel: (id, opts = {}) => loadRegion(id, opts),
+  wait: sleep,
+  fade: async (ms, mid) => { busyCount++; await fadeTo(true, false, ms / 2); await mid?.(); await fadeTo(false, false, ms / 2); busyCount--; },
+  flash: async (color = 'white', ms = 800) => { await fadeTo(true, color === 'white', ms / 3); await sleep(ms / 3); await fadeTo(false, color === 'white', ms / 3); },
+  vfx: opts => { const e = emitter(opts); world.add(e); world.onUpdate(dt => e.update(dt)); return e; },
+  beam: (color, opts) => { const b = lightBeam(color, opts); world.add(b); world.onUpdate(dt => b.update(dt)); return b; },
+  rain: amount => { rain.amount = amount; },
+  lightning: () => {
+    lightningLight.intensity = 6;
+    setTimeout(() => { lightningLight.intensity = 0; }, 90);
+    setTimeout(() => { lightningLight.intensity = 4; }, 180);
+    setTimeout(() => { lightningLight.intensity = 0; audio.rumble(2.5); }, 260);
+  },
+  ending: () => showEnding(),
+};
+
+async function loadRegion(id, { white = false } = {}) {
+  const r = REGION_BY_ID[id] || belem;
+  loading = true;
+  ui.prompt.classList.add('hidden');
+  await fadeTo(true, white, white ? 1600 : 900);
+  if (player.boat) player.boat = null;
+  world.clear();
+  rain.amount = 0;
+  env.configure(r.env);
+  bloom.strength = r.bloom ?? (quality === 'alta' ? 0.18 : 0);
+  bloom.threshold = r.bloom ? 0.55 : 0.9;
+  audio.setMood(r.mood);
+  current = r;
+  state.data.region = r.id;
+  state.unlockRegion(r.id);
+  state.unlockCodex(r.id === 'novajerusalem' ? 'novaJerusalem' : r.id);
+  state.save();
+  r.build(ctx);
+  // Garante ponto de nascimento em terra firme
+  let { x, z } = r.spawn;
+  for (let k = 0; k < 60 && world.groundAt(x, z).deep; k++) { x *= 0.92; z *= 0.92; }
+  player.spawn(world, x, z, r.spawn.heading ?? 0);
+  env.update(0, player.pos);
+  // Compila shaders antes de revelar a cena (evita engasgos)
+  renderer.compile(scene, camera);
+  refreshHUD();
+  await sleep(150);
+  loading = false;
+  fadeTo(false, white, white ? 2000 : 1200);
+  showCard(r);
+}
+
+// ------------------------------------------------------------------ Painéis
+function openPanel(el) {
+  for (const p of [ui.codex, ui.map, ui.pause]) p.classList.toggle('hidden', p !== el);
+  paused = true;
+  input.enabled = false;
+}
+function closePanels() {
+  for (const p of [ui.codex, ui.map, ui.pause]) p.classList.add('hidden');
+  if (ui.title.classList.contains('hidden')) { paused = false; input.enabled = true; }
+}
+document.querySelectorAll('.panel .close').forEach(b => b.addEventListener('click', closePanels));
+
+function renderCodex(selected) {
+  const list = ui.codex.querySelector('.codex-list');
+  const entry = ui.codex.querySelector('.codex-entry');
+  list.innerHTML = '';
+  const cats = {};
+  for (const id of state.data.codex) { const e = CODEX[id]; if (e) (cats[e.cat] ||= []).push(id); }
+  const order = ['Sobre', 'Lugares', 'Eventos', 'Pessoas', 'Cultura', 'Epístolas'];
+  for (const cat of order) {
+    if (!cats[cat]) continue;
+    const h = document.createElement('li'); h.className = 'cat'; h.textContent = cat; list.appendChild(h);
+    for (const id of cats[cat]) {
+      const li = document.createElement('li');
+      li.textContent = CODEX[id].title;
+      if (id === selected) li.classList.add('active');
+      li.addEventListener('click', () => renderCodex(id));
+      list.appendChild(li);
+    }
+  }
+  const total = Object.keys(CODEX).length;
+  if (selected && CODEX[selected]) {
+    const e = CODEX[selected];
+    entry.innerHTML = `<h3></h3>${e.ref ? '<p class="ref"></p>' : ''}<p class="body"></p>`;
+    entry.querySelector('h3').textContent = e.title;
+    if (e.ref) entry.querySelector('.ref').textContent = e.ref;
+    entry.querySelector('.body').textContent = e.text;
+  } else {
+    entry.innerHTML = `<p class="muted">${state.data.codex.length} de ${total} entradas descobertas. Selecione uma entrada.</p>`;
+  }
+}
+
+const mapCanvas = $('#map-canvas');
+function openMap() { openPanel(ui.map); drawMap(mapCanvas, REGIONS, state, current); }
+mapCanvas.addEventListener('click', e => {
+  const r = mapCanvas.getBoundingClientRect();
+  const id = mapHitTest(REGIONS, state, (e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height);
+  if (id && id !== current?.id) { closePanels(); loadRegion(id); }
+});
+
+document.querySelectorAll('#hud-buttons button').forEach(b => b.addEventListener('click', () => {
+  const a = b.dataset.action;
+  if (a === 'codex') { openPanel(ui.codex); renderCodex(); }
+  if (a === 'map') openMap();
+  if (a === 'pause') openPanel(ui.pause);
+}));
+ui.pause.querySelectorAll('button[data-action]').forEach(b => b.addEventListener('click', () => {
+  const a = b.dataset.action;
+  if (a === 'resume') closePanels();
+  if (a === 'quality') { quality = quality === 'alta' ? 'baixa' : 'alta'; localStorage.setItem('testemunha-quality', quality); applyQuality(); bloom.strength = current?.bloom ?? (quality === 'alta' ? 0.18 : 0); }
+  if (a === 'audio') { $('#audio-label').textContent = audio.toggle() ? 'Ligado' : 'Desligado'; }
+  if (a === 'title') { closePanels(); showTitle(); }
+  if (a === 'reset') { if (confirm('Apagar todo o progresso?')) { state.reset(); closePanels(); showTitle(); } }
+}));
+
+// ------------------------------------------------------------------ Tela título
+function showTitle() {
+  paused = true;
+  input.enabled = false;
+  ui.title.classList.remove('hidden');
+  ui.hud.classList.add('hidden');
+  ui.touch.classList.add('hidden');
+  $('#btn-continue').disabled = !state.hasSave();
+  $('#chapter-list').classList.add('hidden');
+}
+function startGame() {
+  audio.start();
+  ui.title.classList.add('hidden');
+  ui.hud.classList.remove('hidden');
+  if (input.isTouch) ui.touch.classList.remove('hidden');
+  paused = false;
+  input.enabled = true;
+}
+$('#btn-new').addEventListener('click', () => { state.reset(); startGame(); loadRegion('belem'); });
+$('#btn-continue').addEventListener('click', () => { state.load(); startGame(); loadRegion(state.data.region); });
+$('#btn-chapters').addEventListener('click', () => {
+  const list = $('#chapter-list');
+  list.classList.toggle('hidden');
+  list.innerHTML = '';
+  if (state.hasSave()) state.load();
+  REGIONS.forEach(r => {
+    const unlocked = state.data.unlockedRegions.includes(r.id) || new URLSearchParams(location.search).has('todos');
+    const b = document.createElement('button');
+    b.disabled = !unlocked;
+    b.innerHTML = `${r.title}<small>${r.act.split('—')[0].trim()} · ${r.ref}</small>`;
+    b.addEventListener('click', () => {
+      state.unlockRegion(r.id);
+      startGame();
+      loadRegion(r.id);
+    });
+    list.appendChild(b);
+  });
+});
+
+function showEnding() {
+  const v = state.data.virtues;
+  const top = Object.entries(v).sort((a, b) => b[1] - a[1])[0][0];
+  const words = {
+    fe: 'Sua jornada foi marcada pela fé: a certeza do que se espera (Hb 11:1).',
+    esperanca: 'Sua jornada foi marcada pela esperança: uma esperança viva (1Pe 1:3).',
+    amor: 'Sua jornada foi marcada pelo amor — o maior dos três (1Co 13:13).',
+  };
+  setTimeout(async () => {
+    await fadeTo(true, true, 2500);
+    ui.card.classList.remove('hidden');
+    ui.card.style.animation = 'none';
+    ui.card.style.opacity = 1;
+    ui.card.style.color = '#3a2a10';
+    ui.card.style.textShadow = 'none';
+    ui.card.querySelector('.act').textContent = 'Fim';
+    ui.card.querySelector('.title').textContent = 'Testemunha';
+    ui.card.querySelector('.ref').textContent = `${words[top]}  Fé ${v.fe} · Esperança ${v.esperanca} · Amor ${v.amor} · Cartas ${state.data.letters.length}/${Object.keys(LETTERS).length} · Códice ${state.data.codex.length}/${Object.keys(CODEX).length}`;
+    await sleep(9000);
+    ui.card.classList.add('hidden');
+    ui.card.removeAttribute('style');
+    showTitle();
+    await fadeTo(false, true, 1500);
+  }, 500);
+}
+
+// ------------------------------------------------------------------ Loop
+const clock = new THREE.Clock();
+let elapsed = 0;
+function frame() {
+  requestAnimationFrame(frame);
+  const dt = Math.min(clock.getDelta(), 1 / 20);
+  if (!paused) {
+    elapsed += dt;
+    state.data.playTime += dt;
+    // Teclas globais
+    if (!dialogue.active) {
+      if (input.hit('j')) { openPanel(ui.codex); renderCodex(); }
+      else if (input.hit('m')) openMap();
+      else if (input.hit('escape') || input.hit('p')) openPanel(ui.pause);
+    }
+    if (!loading) {
+      player.update(dt, elapsed);
+      world.update(dt, elapsed);
+      dialogue.update();
+      // Interação
+      if (!ctx.busy()) {
+        const it = world.nearestInteractable(player.pos);
+        if (it) {
+          ui.prompt.innerHTML = `<kbd>${input.isTouch ? 'Toque E' : 'E'}</kbd>`;
+          ui.prompt.appendChild(document.createTextNode(it.label));
+          ui.prompt.classList.remove('hidden');
+          if (input.hit('e')) { ui.prompt.classList.add('hidden'); Promise.resolve(it.action()).then(refreshHUD); }
+        } else ui.prompt.classList.add('hidden');
+      } else ui.prompt.classList.add('hidden');
+    }
+    env.update(dt, player.pos);
+    audio.update();
+    // Chuva acompanha a câmera
+    rain.p.material.opacity = rain.amount * 0.6;
+    rain.p.visible = rain.amount > 0.01;
+    if (rain.p.visible) {
+      const a = rain.p.geometry.attributes.position;
+      for (let i = 0; i < a.count; i++) {
+        let y = a.getY(i) - dt * 28;
+        if (y < 0) y += 30;
+        a.setY(i, y);
+      }
+      a.needsUpdate = true;
+      rain.p.position.set(camera.position.x, camera.position.y - 12, camera.position.z);
+    }
+    if (Math.floor(elapsed) % 15 === 0 && Math.floor(elapsed - dt) % 15 !== 0) state.save();
+  } else if (!ui.title.classList.contains('hidden')) {
+    // Tela título: câmera orbitando lentamente a região atual
+    elapsed += dt;
+    const t = elapsed * 0.05;
+    camera.position.set(Math.sin(t) * 60, 30, Math.cos(t) * 60);
+    camera.lookAt(0, 8, 0);
+    world.update(dt, elapsed);
+    env.update(dt, new THREE.Vector3());
+  } else if (!dialogue.active) {
+    if (input.pressed.has('escape')) closePanels();
+  }
+  input.endFrame();
+  composer.render(dt);
+}
+
+// Escape também fecha painéis quando o input do jogo está desabilitado
+addEventListener('keydown', e => {
+  const k = e.key.toLowerCase();
+  const open = [ui.codex, ui.map, ui.pause].some(p => !p.classList.contains('hidden'));
+  if (open && (k === 'escape' || (k === 'j' && !ui.codex.classList.contains('hidden')) || (k === 'm' && !ui.map.classList.contains('hidden')))) {
+    e.stopPropagation();
+    setTimeout(closePanels, 0);
+  }
+});
+
+// ------------------------------------------------------------------ Boot
+(async function boot() {
+  // Cena de fundo para a tela título: Galileia ao entardecer
+  current = null;
+  env.configure({ ...galileia.env, fixedTime: false, time: 0.7 });
+  galileia.build(ctx);
+  player.spawn(world, -14, 8, 0);
+  player.model.visible = false;
+  renderer.compile(scene, camera);
+  resize();
+  frame();
+  $('#loading').textContent = '';
+  $('#btn-continue').disabled = !state.hasSave();
+  await fadeTo(false, false, 1500);
+  // Atalhos de teste: ?regiao=efeso
+  const q = new URLSearchParams(location.search).get('regiao');
+  if (q && REGION_BY_ID[q]) { state.load(); state.unlockRegion(q); startGame(); loadRegion(q); }
+})();
+
+window.__game = { state, world, player, env, ctx, loadRegion, REGIONS, start: id => { startGame(); return loadRegion(id); } };
