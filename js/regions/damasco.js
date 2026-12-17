@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { buildTerrain, palettes } from '../world/Terrain.js';
 import { fbm, smoothstep } from '../core/Noise.js';
-import { house, palmTree, rocks, npc, wall, figure } from '../world/Builders.js';
+import { house, palmTree, rocks, npc, wall, figure, grass } from '../world/Builders.js';
 import { materials } from '../world/Materials.js';
 import { Crowd } from '../crowd/Crowd.js';
 import { wait } from './common.js';
@@ -48,6 +48,9 @@ export default {
       world.addCircleCollider(x, ROAD_Z + 3.6, 0.4);
     }
     rocks(world, 140, { x: 0, z: 0, w: 380, d: 380 }, 41, { avoid: (x, z) => Math.abs(z - ROAD_Z) < 8 || x > 75 });
+
+    grass(world, 12000, { x: -40, z: 0, w: 300, d: 380 }, { seed: 42, color: 0x8a7a40, tip: 0xd8c47a, height: 0.35, avoid: (x, z) => Math.abs(z - ROAD_Z) < 5 || x > 85 });
+    grass(world, 5000, { x: 82, z: 0, w: 14, d: 200 }, { seed: 43, color: 0x4a6a2a, tip: 0x9ab050 });
 
     // Damasco: muralha, porta e a "rua chamada Direita" (At 9:11)
     wall(world, 90, -100, 90, -6, { h: 10, crenels: true, base: 1.5 });

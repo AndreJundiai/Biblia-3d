@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { buildTerrain, palettes } from '../world/Terrain.js';
 import { Water } from '../world/Water.js';
 import { fbm, smoothstep, lerp } from '../core/Noise.js';
-import { house, oliveTree, palmTree, rocks, npc, radiantFigure, fishingBoat, figure } from '../world/Builders.js';
+import { house, oliveTree, palmTree, rocks, npc, radiantFigure, fishingBoat, figure, grass } from '../world/Builders.js';
 import { materials } from '../world/Materials.js';
 import { Crowd } from '../crowd/Crowd.js';
 import { wait, beacon } from './common.js';
@@ -94,6 +94,9 @@ export default {
     // Margem leste (Gadara)
     for (let i = 0; i < 10; i++) oliveTree(world, 182 + Math.random() * 6, -40 + i * 9, 80 + i);
     rocks(world, 120, { x: -60, z: 0, w: 260, d: 380 }, 8, { mat: materials().darkRock, avoid: (x, z) => height(x, z) < 0.5 || (x > -50 && x < 10 && z > -35 && z < 45) });
+
+    grass(world, 45000, { x: -80, z: 0, w: 220, d: 380 }, { seed: 13, color: 0x3f5a22, tip: 0x9aa84a, avoid: (x, z) => x > -50 && x < 10 && z > -35 && z < 45 });
+    grass(world, 3000, { x: 186, z: 0, w: 16, d: 200 }, { seed: 14 });
 
     // Pedro junto ao barco
     const pedro = npc(world, boatX - 7, shoreZ - 1.5, { robe: 0x7a8456, skin: 0x8d5a3b, hood: 0xb59a72 }, Math.PI / 2);

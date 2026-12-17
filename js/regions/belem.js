@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { buildTerrain, palettes } from '../world/Terrain.js';
 import { fbm, smoothstep } from '../core/Noise.js';
-import { house, oliveTree, rocks, npc, lamp, cypress } from '../world/Builders.js';
+import { house, oliveTree, rocks, npc, lamp, cypress, grass } from '../world/Builders.js';
 import { materials } from '../world/Materials.js';
 import { sheep, campfire, wait } from './common.js';
 
@@ -99,6 +99,9 @@ export default {
     for (let i = 0; i < 18; i++) oliveTree(world, -80 + Math.random() * 160, 20 + Math.random() * 40, i + 3);
     for (let i = 0; i < 8; i++) cypress(world, -40 + i * 11, -80 - (i % 2) * 6);
     rocks(world, 90, { x: 0, z: 0, w: 360, d: 360 }, 5, { avoid: (x, z) => Math.hypot(x - CAVE.x, z - CAVE.z) < 16 || Math.hypot(x - fireX, z - fireZ) < 8 });
+
+    grass(world, 26000, { x: 0, z: 70, w: 200, d: 120 }, { seed: 7, color: 0x4a5a2a, tip: 0x9a9a5a, avoid: (x, z) => Math.hypot(x - fireX, z - fireZ) < 5 });
+    grass(world, 9000, { x: 0, z: -40, w: 200, d: 100 }, { seed: 8, color: 0x5a5a32, tip: 0xa8a070, height: 0.4, avoid: (x, z) => Math.hypot(x - CAVE.x, z - CAVE.z) < 14 || (Math.abs(x) < 40 && z < -20 && z > -75) });
 
     // Interações
     world.interact({

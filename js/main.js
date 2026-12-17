@@ -5,6 +5,7 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { GameState } from './core/GameState.js';
 import { Input } from './core/Input.js';
 import { Environment } from './world/Environment.js';
@@ -36,7 +37,8 @@ renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-let quality = localStorage.getItem('testemunha-quality') || (matchMedia('(pointer: coarse)').matches ? 'baixa' : 'alta');
+const store = { get: k => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch { /* sem armazenamento */ } } };
+let quality = store.get('testemunha-quality') || (matchMedia('(pointer: coarse)').matches ? 'baixa' : 'alta');
 
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(60, 1, 0.1, 6000);
@@ -45,12 +47,34 @@ composer.addPass(new RenderPass(scene, camera));
 const bloom = new UnrealBloomPass(new THREE.Vector2(512, 512), 0.2, 0.6, 0.85);
 composer.addPass(bloom);
 composer.addPass(new OutputPass());
+// Gradação de cor cinematográfica: contraste suave, sombras frias/luzes quentes, vinheta e grão de filme
+const grade = new ShaderPass({
+  uniforms: { tDiffuse: { value: null }, uTime: { value: 0 }, uVignette: { value: 0.9 }, uGrain: { value: 0.035 } },
+  vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+  fragmentShader: `
+    uniform sampler2D tDiffuse; uniform float uTime; uniform float uVignette; uniform float uGrain; varying vec2 vUv;
+    void main(){
+      vec3 c = texture2D(tDiffuse, vUv).rgb;
+      float l = dot(c, vec3(0.299, 0.587, 0.114));
+      c = mix(vec3(l), c, 1.12);                                 // saturação
+      c = c + (c - 0.5) * 0.08;                                  // contraste
+      c *= mix(vec3(0.96, 0.99, 1.05), vec3(1.05, 1.0, 0.93), smoothstep(0.15, 0.85, l)); // split-toning
+      vec2 d = vUv - 0.5;
+      c *= 1.0 - dot(d, d) * uVignette;
+      float g = fract(sin(dot(vUv * (uTime + 1.0), vec2(12.9898, 78.233))) * 43758.5453);
+      c += (g - 0.5) * uGrain;
+      gl_FragColor = vec4(clamp(c, 0.0, 1.0), 1.0);
+    }`,
+});
+composer.addPass(grade);
 
 function applyQuality() {
   const hi = quality === 'alta';
   renderer.setPixelRatio(hi ? Math.min(devicePixelRatio, 2) : Math.min(devicePixelRatio, 1));
   renderer.shadowMap.enabled = true;
-  env.sun.shadow.mapSize.set(hi ? 2048 : 1024, hi ? 2048 : 1024);
+  env.sun.shadow.mapSize.set(hi ? 4096 : 1024, hi ? 4096 : 1024);
+  world.grassScale = hi ? 1 : 0.35;
+  grade.uniforms.uGrain.value = hi ? 0.035 : 0;
   if (env.sun.shadow.map) { env.sun.shadow.map.dispose(); env.sun.shadow.map = null; }
   document.getElementById('quality-label').textContent = hi ? 'Alta' : 'Baixa';
   resize();
@@ -267,10 +291,14 @@ document.querySelectorAll('#hud-buttons button').forEach(b => b.addEventListener
 ui.pause.querySelectorAll('button[data-action]').forEach(b => b.addEventListener('click', () => {
   const a = b.dataset.action;
   if (a === 'resume') closePanels();
-  if (a === 'quality') { quality = quality === 'alta' ? 'baixa' : 'alta'; localStorage.setItem('testemunha-quality', quality); applyQuality(); bloom.strength = current?.bloom ?? (quality === 'alta' ? 0.18 : 0); }
+  if (a === 'quality') { quality = quality === 'alta' ? 'baixa' : 'alta'; store.set('testemunha-quality', quality); applyQuality(); bloom.strength = current?.bloom ?? (quality === 'alta' ? 0.18 : 0); }
   if (a === 'audio') { $('#audio-label').textContent = audio.toggle() ? 'Ligado' : 'Desligado'; }
   if (a === 'title') { closePanels(); showTitle(); }
-  if (a === 'reset') { if (confirm('Apagar todo o progresso?')) { state.reset(); closePanels(); showTitle(); } }
+  if (a === 'reset') {
+    // confirm() é bloqueado em molduras sandbox: confirmação em dois cliques
+    if (b.dataset.armed) { state.reset(); delete b.dataset.armed; b.textContent = 'Apagar progresso'; closePanels(); showTitle(); }
+    else { b.dataset.armed = '1'; b.textContent = 'Clique de novo para confirmar'; setTimeout(() => { delete b.dataset.armed; b.textContent = 'Apagar progresso'; }, 3000); }
+  }
 }));
 
 // ------------------------------------------------------------------ Tela título
@@ -396,6 +424,7 @@ function frame() {
     if (input.pressed.has('escape')) closePanels();
   }
   input.endFrame();
+  grade.uniforms.uTime.value = elapsed % 100;
   composer.render(dt);
 }
 

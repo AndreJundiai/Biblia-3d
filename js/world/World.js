@@ -31,6 +31,7 @@ export class World {
     this.water = null;
     this.bounds = 190;
     this.crowds = [];
+    this._grassHook = false;
   }
 
   add(obj) { this.root.add(obj); return obj; }

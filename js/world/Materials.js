@@ -60,7 +60,17 @@ function shade(hex, amt) {
 export function textures() {
   if (_tex) return _tex;
   _tex = {
-    ground: canvasTex(256, (g, s) => speckle(g, s, '#ffffff', 60, 5000, 0.25), 60),
+    ground: canvasTex(512, (g, s) => {
+      speckle(g, s, '#e8e4dc', 70, 9000, 0.3);
+      // manchas de terra e pedrisco
+      for (let i = 0; i < 90; i++) {
+        const x = Math.random() * s, y = Math.random() * s, r = 6 + Math.random() * 22;
+        const gr = g.createRadialGradient(x, y, 0, x, y, r);
+        const dark = Math.random() < 0.5;
+        gr.addColorStop(0, dark ? 'rgba(90,70,50,0.25)' : 'rgba(255,250,235,0.25)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
+        g.fillStyle = gr; g.fillRect(x - r, y - r, r * 2, r * 2);
+      }
+    }, 40),
     limestone: canvasTex(512, (g, s) => ashlar(g, s, '#d9c9a3', '#a99a78', 6, 0.08)),
     basalt: canvasTex(512, (g, s) => {
       g.fillStyle = '#2a2826'; g.fillRect(0, 0, s, s);

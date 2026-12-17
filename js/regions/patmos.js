@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { buildTerrain, palettes } from '../world/Terrain.js';
 import { Water } from '../world/Water.js';
 import { fbm, smoothstep } from '../core/Noise.js';
-import { rocks, npc, house, lamp, oliveTree } from '../world/Builders.js';
+import { rocks, npc, house, lamp, oliveTree, grass } from '../world/Builders.js';
 import { materials } from '../world/Materials.js';
 import { campfire, wait } from './common.js';
 
@@ -41,6 +41,8 @@ export default {
     for (let i = 0; i < 6; i++) house(world, 30 + i * 9, 84 - (i % 2) * 8, { w: 6, d: 6, h: 3, mat: materials().plaster, stairs: false });
     for (let i = 0; i < 8; i++) oliveTree(world, -40 + Math.random() * 80, 20 + Math.random() * 40, 700 + i);
     rocks(world, 160, { x: 0, z: 0, w: 260, d: 220 }, 93, { mat: materials().darkRock, min: 0.5, max: 2.5, avoid: (x, z) => height(x, z) < 0.5 || Math.hypot(x - CAVE.x, z - CAVE.z) < 18 });
+
+    grass(world, 22000, { x: 0, z: 0, w: 240, d: 200 }, { seed: 94, color: 0x4a5028, tip: 0xa89a5a, height: 0.45, minH: 1.2, avoid: (x, z) => Math.hypot(x - CAVE.x, z - CAVE.z) < 12 });
 
     // Gruta do Apocalipse
     const ch = height(CAVE.x, CAVE.z + 8);

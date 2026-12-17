@@ -10,11 +10,15 @@ export function buildTerrain({ size = 400, segments = 200, height, color }) {
   const pos = geo.attributes.position;
   const colors = new Float32Array(pos.count * 3);
   const c = new THREE.Color();
+  const hsl = {};
   for (let i = 0; i < pos.count; i++) {
     const x = pos.getX(i), z = pos.getZ(i);
     const y = height(x, z);
     pos.setY(i, y);
     color(x, y, z, c);
+    // Mais saturação e menos brilho: solo com cara de terra, não de gesso
+    c.getHSL(hsl);
+    c.setHSL(hsl.h, Math.min(1, hsl.s * 1.45), hsl.l * 0.8);
     const n = 0.9 + fbm(x * 0.3, z * 0.3, 2, 9) * 0.2;
     colors[i * 3] = c.r * n; colors[i * 3 + 1] = c.g * n; colors[i * 3 + 2] = c.b * n;
   }

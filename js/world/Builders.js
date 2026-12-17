@@ -614,3 +614,68 @@ export function npc(world, x, z, opts = {}, rot) {
   world.addCircleCollider(x, z, 0.45);
   return f;
 }
+
+// ---------------------------------------------------------------- Grama ao vento
+// Lâminas instanciadas (milhares numa só chamada de desenho); o vento é aplicado no
+// vertex shader usando a posição de cada instância, então não custa nada na CPU.
+const grassShared = { time: { value: 0 } };
+export function grass(world, count, area, { seed = 5, color = 0x6f7f3a, tip = 0xb8b060, height = 0.55, avoid, minH = 0.4 } = {}) {
+  // Tufo de 5 lâminas finas; normais para cima para serem iluminadas como o solo
+  const parts = [];
+  const rb = rng(seed + 99);
+  for (let k = 0; k < 5; k++) {
+    const b = new THREE.PlaneGeometry(0.05, 1, 1, 3);
+    b.translate(0, 0.5, 0);
+    const bp = b.attributes.position;
+    for (let i = 0; i < bp.count; i++) { const y = bp.getY(i); bp.setX(i, bp.getX(i) * (1 - y * 0.9)); bp.setZ(i, (rb() - 0.5) * 0.05 * y); }
+    b.scale(1, 0.6 + rb() * 0.6, 1);
+    b.rotateZ((rb() - 0.5) * 0.5);
+    b.rotateY(rb() * Math.PI);
+    b.translate((rb() - 0.5) * 0.45, 0, (rb() - 0.5) * 0.45);
+    parts.push(b);
+  }
+  const blade = mergeGeometries(parts);
+  const pos = blade.attributes.position;
+  const nrm = blade.attributes.normal;
+  for (let i = 0; i < nrm.count; i++) nrm.setXYZ(i, 0, 1, 0);
+  const cols = new Float32Array(pos.count * 3);
+  const c0 = new THREE.Color(color).multiplyScalar(1.6), c1 = new THREE.Color(tip).multiplyScalar(1.25), cc = new THREE.Color();
+  for (let i = 0; i < pos.count; i++) { cc.copy(c0).lerp(c1, Math.min(1, pos.getY(i))); cols.set([cc.r, cc.g, cc.b], i * 3); }
+  blade.setAttribute('color', new THREE.BufferAttribute(cols, 3));
+  const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, side: THREE.DoubleSide });
+  mat.onBeforeCompile = sh => {
+    sh.uniforms.uTime = grassShared.time;
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nuniform float uTime;')
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+        vec3 ip = vec3(instanceMatrix[3][0], 0.0, instanceMatrix[3][2]);
+        float w = sin(uTime * 1.7 + ip.x * 0.35 + ip.z * 0.2) * 0.6 + sin(uTime * 3.1 + ip.x * 1.3) * 0.25;
+        float bend = position.y * position.y;
+        transformed.x += w * bend * 0.35;
+        transformed.z += w * bend * 0.18;`);
+  };
+  count = Math.floor(count * (world.grassScale ?? 1));
+  const inst = new THREE.InstancedMesh(blade, mat, Math.max(1, count));
+  const r = rng(seed);
+  const d = new THREE.Object3D();
+  let n = 0;
+  const water = world.water?.level ?? -999;
+  for (let i = 0; i < count * 2 && n < count; i++) {
+    const x = area.x + (r() - 0.5) * area.w, z = area.z + (r() - 0.5) * area.d;
+    const y = world.heightAt(x, z);
+    if (y < water + minH || (avoid && avoid(x, z))) continue;
+    // evita encostas íngremes
+    if (Math.abs(world.heightAt(x + 1, z) - y) > 0.9 || Math.abs(world.heightAt(x, z + 1) - y) > 0.9) continue;
+    d.position.set(x, y - 0.02, z);
+    d.rotation.set(0, r() * Math.PI, (r() - 0.5) * 0.3);
+    const s = height * (0.5 + r());
+    d.scale.set(1 + r(), s, 1);
+    d.updateMatrix();
+    inst.setMatrixAt(n++, d.matrix);
+  }
+  inst.count = n;
+  inst.receiveShadow = true;
+  world.add(inst);
+  if (!world._grassHook) { world._grassHook = true; world.onUpdate(dt => { grassShared.time.value += dt; }); }
+  return inst;
+}

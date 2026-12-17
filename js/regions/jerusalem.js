@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { buildTerrain, palettes } from '../world/Terrain.js';
 import { fbm, smoothstep } from '../core/Noise.js';
-import { house, oliveTree, rocks, npc, radiantFigure, herodTemple, wall, cross, tomb, marketStall, cypress } from '../world/Builders.js';
+import { house, oliveTree, rocks, npc, radiantFigure, herodTemple, wall, cross, tomb, marketStall, cypress, grass } from '../world/Builders.js';
 import { materials } from '../world/Materials.js';
 import { Crowd } from '../crowd/Crowd.js';
 import { wait } from './common.js';
@@ -84,6 +84,9 @@ export default {
     }
     for (let i = 0; i < 6; i++) cypress(world, -50 + i * 8, 90);
     rocks(world, 70, { x: 0, z: 0, w: 380, d: 380 }, 31, { avoid: (x, z) => (Math.abs(x + 5) < 95 && Math.abs(z + 20) < 110) || Math.abs(z - GATE.z - 4) < 6 });
+
+    grass(world, 30000, { x: 140, z: 0, w: 100, d: 380 }, { seed: 31, color: 0x55602e, tip: 0xb0a868, height: 0.45, avoid: (x, z) => Math.abs(z - GATE.z) < 5 });
+    grass(world, 8000, { x: -140, z: 20, w: 100, d: 200 }, { seed: 32, color: 0x55602e, tip: 0xb0a868, height: 0.4 });
 
     // ---- Entrada triunfal: multidão com ramos ao longo da estrada até a porta
     const road = new THREE.Mesh(new THREE.PlaneGeometry(80, 6, 40, 1), materials().road.clone());

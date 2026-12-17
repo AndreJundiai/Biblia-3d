@@ -26,6 +26,23 @@ export class Environment {
     u.mieDirectionalG.value = 0.85;
     scene.add(this.sky);
 
+    // Reflexos: mapa de ambiente (PMREM) gerado a partir do próprio céu, recalculado
+    // conforme o sol se move — água, mármore e ouro refletem o céu do momento.
+    this.pmrem = new THREE.PMREMGenerator(renderer);
+    this.envScene = new THREE.Scene();
+    this.envSky = new Sky();
+    this.envSky.material = this.sky.material;
+    this.envSky.scale.setScalar(50);
+    this.envScene.add(this.envSky);
+    this.envRT = null;
+    this.envTime = -1;
+    this.envTimer = 0;
+    scene.environmentIntensity = 0.55;
+
+    // Camada de nuvens procedurais (FBM no shader), tingida pela cor do sol
+    this.clouds = this.makeClouds();
+    scene.add(this.clouds);
+
     this.stars = this.makeStars();
     scene.add(this.stars);
 
@@ -69,6 +86,55 @@ export class Environment {
     return new THREE.Points(g, m);
   }
 
+  makeClouds() {
+    const geo = new THREE.SphereGeometry(2800, 48, 16, 0, Math.PI * 2, 0, Math.PI * 0.48);
+    const mat = new THREE.ShaderMaterial({
+      transparent: true, depthWrite: false, side: THREE.BackSide, fog: false,
+      uniforms: { uTime: { value: 0 }, uSun: { value: new THREE.Color(1, 1, 1) }, uDay: { value: 1 }, uCover: { value: 0.45 }, uSunDir: { value: new THREE.Vector3(0, 1, 0) } },
+      vertexShader: `varying vec3 vDir; void main(){ vDir = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+      fragmentShader: `
+        varying vec3 vDir; uniform float uTime; uniform vec3 uSun; uniform float uDay; uniform float uCover; uniform vec3 uSunDir;
+        float h(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+        float n(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f);
+          return mix(mix(h(i), h(i+vec2(1,0)), f.x), mix(h(i+vec2(0,1)), h(i+vec2(1,1)), f.x), f.y); }
+        float fbm(vec2 p){ float s = 0.0, a = 0.5; for (int i = 0; i < 5; i++){ s += a * n(p); p = p * 2.03 + 1.7; a *= 0.5; } return s; }
+        void main(){
+          if (vDir.y < 0.02) discard;
+          vec2 uv = vDir.xz / (vDir.y + 0.15) * 1.6 + vec2(uTime * 0.012, uTime * 0.004);
+          float c = fbm(uv);
+          float d = smoothstep(1.0 - uCover, 1.0 - uCover + 0.35, c);
+          float shade = fbm(uv + vec2(0.08, 0.05));
+          float lit = clamp(0.55 + (c - shade) * 3.0, 0.3, 1.2);
+          float sunGlow = pow(max(dot(normalize(vDir), uSunDir), 0.0), 8.0);
+          vec3 col = mix(vec3(0.16, 0.18, 0.24), vec3(1.0), uDay) * lit * mix(vec3(1.0), uSun, 0.6) + uSun * sunGlow * 0.6 * uDay;
+          float horizon = smoothstep(0.02, 0.25, vDir.y);
+          gl_FragColor = vec4(col, d * horizon * 0.92);
+        }`,
+    });
+    const m = new THREE.Mesh(geo, mat);
+    m.renderOrder = -1;
+    m.frustumCulled = false;
+    return m;
+  }
+
+  updateEnvMap(force = false) {
+    if (this.vision) {
+      if (!force) return;
+      const s = new THREE.Scene();
+      s.background = new THREE.Color(this.vision.fogColor ?? this.vision.background);
+      if (this.envRT) this.envRT.dispose();
+      this.envRT = this.pmrem.fromScene(s, 0.04);
+      this.scene.environment = this.envRT.texture;
+      return;
+    }
+    if (!force && Math.abs(this.time - this.envTime) < 0.004) return;
+    this.envTime = this.time;
+    const old = this.envRT;
+    this.envRT = this.pmrem.fromScene(this.envScene, 0.02, 0.1, 100);
+    this.scene.environment = this.envRT.texture;
+    if (old) old.dispose();
+  }
+
   configure(cfg = {}) {
     this.fixedTime = cfg.fixedTime ?? false;
     if (cfg.time !== undefined) this.time = cfg.time;
@@ -84,6 +150,11 @@ export class Environment {
     } else {
       this.scene.background = null;
     }
+    this.clouds.visible = !this.vision;
+    this.baseCover = cfg.clouds ?? 0.42;
+    this.clouds.material.uniforms.uCover.value = this.baseCover;
+    this.envTime = -1;
+    this.pendingEnv = true;
   }
 
   // Direção solar aproximada para a latitude do Levante (equinócio deslocado para a primavera).
@@ -126,6 +197,16 @@ export class Environment {
     this.stars.visible = !this.vision ? night > 0.2 : !!this.vision.stars;
     this.stars.material.opacity = this.vision ? 1 : night;
     this.stars.position.copy(focus);
+    const cu = this.clouds.material.uniforms;
+    cu.uTime.value += dt;
+    cu.uSun.value.copy(this.sun.color);
+    cu.uDay.value = day * (1 - dark * 0.7);
+    cu.uSunDir.value.copy(this.sunDir);
+    cu.uCover.value += ((this.baseCover ?? 0.42) + this.overcast * 0.5 - cu.uCover.value) * Math.min(1, dt * 0.5);
+    this.clouds.position.copy(focus);
+    this.scene.environmentIntensity = (this.vision ? 0.15 : 0.22) * (1 - dark * 0.8) * (0.35 + 0.65 * day);
+    this.envTimer -= dt;
+    if (this.pendingEnv || this.envTimer <= 0) { this.updateEnvMap(this.pendingEnv); this.pendingEnv = false; this.envTimer = 1.5; }
 
     if (this.vision) {
       this.scene.fog.color.set(this.vision.fogColor ?? this.vision.background);
