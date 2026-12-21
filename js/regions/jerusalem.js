@@ -31,7 +31,7 @@ function height(x, z) {
 export default {
   id: 'jerusalem', act: 'Ato I — Os Evangelhos', title: 'Jerusalém', ref: 'Mateus 21–28 · João 12–20', era: 'Páscoa, c. 30–33 d.C.',
   mapPos: [0.735, 0.545],
-  env: { fixedTime: true, time: 0.36, fog: 0.003, fogColor: 0xe0cfa8 },
+  env: { fixedTime: true, time: 0.36, fog: 0.003, fogColor: 0xe0cfa8, exposure: 1.3 },
   mood: { root: 138.59, scale: 'phrygian', density: 0.5, wind: 0.15, crowd: 0.6, waves: 0 },
   spawn: { x: 150, z: -10, heading: -Math.PI / 2 },
 

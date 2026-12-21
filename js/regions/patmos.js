@@ -24,7 +24,7 @@ function height(x, z) {
 export default {
   id: 'patmos', act: 'Ato III — Apocalipse', title: 'Ilha de Patmos', ref: 'Apocalipse 1', era: 'c. 95 d.C.',
   mapPos: [0.555, 0.42],
-  env: { fixedTime: true, time: 0.7, fog: 0.003, fogColor: 0xd99a70 },
+  env: { fixedTime: true, time: 0.7, fog: 0.003, fogColor: 0xd99a70, exposure: 1.5 },
   mood: { root: 110, scale: 'dorian', density: 0.3, wind: 0.6, crowd: 0, waves: 0.9 },
   spawn: { x: 40, z: 70, heading: Math.PI },
 

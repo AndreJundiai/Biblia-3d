@@ -4,8 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
   <title>Testemunha — Novo Testamento 3D</title>
-  <meta name="claude:search" content="Jogo 3D em terceira pessoa que percorre o Novo Testamento, de Belém e da Galileia até Jerusalém, Damasco, Éfeso, Roma, Patmos e a Nova Jerusalém. O jogador caminha, conversa com personagens, pilota um barco na tempestade, recolhe cartas de Paulo e testemunha a abertura dos sete selos. Visual de aventura histórica com céu dinâmico, multidões e efeitos de luz. Também chamado de jogo bíblico, RPG narrativo ou simulador histórico do século I.">
-  <meta name="description" content="Jogo 3D no navegador: de Mateus a Apocalipse. Belém, Galileia, Jerusalém, Damasco, Éfeso, Roma, Patmos e a Nova Jerusalém.">
+  <meta name="claude:search" content="Jogo 3D de mundo aberto na terra de Israel do século I. O jogador anda e cavalga livremente entre Jerusalém, Belém, Jericó, Nazaré, Cafarnaum e Cesareia, faz entregas, pesca, corre no hipódromo, enfrenta salteadores, foge dos soldados e vive nove capítulos do Novo Testamento, até a Nova Jerusalém. Também chamado de jogo bíblico, sandbox histórico ou RPG de aventura.">
+  <meta name="description" content="Mundo aberto bíblico no navegador: cavalgue pela terra do século I, trabalhe, ajude, fuja dos soldados e viva o Novo Testamento.">
   <link rel="stylesheet" href="css/style.css">
   <script type="importmap">
     {
@@ -20,7 +20,8 @@
   <canvas id="game"></canvas>
 
   <!-- Transição entre regiões (streaming) -->
-  <div id="fade" class="visible"></div>
+  <div id="fade" class="visible"><span id="loading-tip"></span></div>
+  <div id="hurt"></div>
 
   <!-- Cartão de capítulo -->
   <div id="chapter-card" class="hidden">
@@ -34,7 +35,7 @@
     <div class="title-box">
       <div class="subtitle">De Mateus a Apocalipse</div>
       <h1>TESTEMUNHA</h1>
-      <p class="tagline">Um jogo 3D sobre o Novo Testamento, no século I d.C.</p>
+      <p class="tagline">Mundo aberto na terra do século I. Ande, cavalgue, trabalhe, ajude e testemunhe.</p>
       <div class="menu">
         <button id="btn-new">Nova jornada</button>
         <button id="btn-continue" disabled>Continuar</button>
@@ -42,8 +43,8 @@
       </div>
       <div id="chapter-list" class="hidden"></div>
       <div class="controls-help">
-        <b>WASD</b> mover · <b>Shift</b> correr · <b>Ctrl/C</b> agachar · <b>Arrastar mouse</b> câmera ·
-        <b>E</b> interagir · <b>J</b> códice · <b>M</b> mapa · <b>Esc</b> pausa
+        <b>WASD</b> andar · <b>Mouse</b> olhar · <b>Shift</b> correr · <b>Espaço</b> pular · <b>Clique/Q</b> cajado · <b>C</b> agachar<br>
+        <b>F</b> montar · <b>H</b> assobiar · <b>E</b> interagir · <b>M</b> mapa · <b>J</b> códice · <b>X</b> desistir do trabalho · <b>Esc</b> pausa
       </div>
       <div class="loading" id="loading">Carregando…</div>
     </div>
@@ -61,20 +62,38 @@
       <div class="virtue" data-v="amor"><span>Amor</span><b>0</b></div>
       <div class="virtue" data-v="cartas"><span>Cartas</span><b>0</b></div>
     </div>
+    <div id="sandbox-hud" class="hidden">
+      <div id="wanted" title="Suspeita"><svg viewBox="0 0 24 24"><path d="M12 2c5 0 8 3.600 8 9v3h-4l1 6-3 2v-7h-4v7l-3-2 1-6H4v-3c0-5.400 3-9 8-9z"/></svg><svg viewBox="0 0 24 24"><path d="M12 2c5 0 8 3.600 8 9v3h-4l1 6-3 2v-7h-4v7l-3-2 1-6H4v-3c0-5.400 3-9 8-9z"/></svg><svg viewBox="0 0 24 24"><path d="M12 2c5 0 8 3.600 8 9v3h-4l1 6-3 2v-7h-4v7l-3-2 1-6H4v-3c0-5.400 3-9 8-9z"/></svg><svg viewBox="0 0 24 24"><path d="M12 2c5 0 8 3.600 8 9v3h-4l1 6-3 2v-7h-4v7l-3-2 1-6H4v-3c0-5.400 3-9 8-9z"/></svg><svg viewBox="0 0 24 24"><path d="M12 2c5 0 8 3.600 8 9v3h-4l1 6-3 2v-7h-4v7l-3-2 1-6H4v-3c0-5.400 3-9 8-9z"/></svg></div>
+      <div id="job-timer" class="hidden"></div>
+      <div id="radar">
+        <canvas id="minimap" width="420" height="420"></canvas>
+        <div id="health"><i></i></div>
+        <div id="money"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M9 7h4a5 5 0 0 1 0 10H9z"/></svg><b>0</b></div>
+        <div id="place"></div>
+      </div>
+      <div id="tip" class="hidden"></div>
+    </div>
+    <div id="mini" class="hidden"><div class="res"></div><div class="track"><div class="zone"></div><div class="mark"></div></div></div>
+    <div id="subtitle"></div>
+    <div id="banner"><b></b><span></span></div>
     <div id="prompt" class="hidden"></div>
     <div id="toast"></div>
     <div id="hud-buttons">
-      <button data-action="codex" title="Códice (J)">📜</button>
-      <button data-action="map" title="Mapa (M)">🗺️</button>
-      <button data-action="pause" title="Pausa (Esc)">⏸</button>
+      <button data-action="codex" title="Códice (J)" aria-label="Códice"><svg viewBox="0 0 24 24"><path d="M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3zM9 9h6M9 13h6"/></svg></button>
+      <button data-action="map" title="Mapa (M)" aria-label="Mapa"><svg viewBox="0 0 24 24"><path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2zM9 4v14M15 6v14"/></svg></button>
+      <button data-action="pause" title="Pausa (Esc)" aria-label="Pausa"><svg viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></svg></button>
     </div>
   </div>
 
   <!-- Controles touch -->
   <div id="touch" class="hidden">
     <div id="joystick"><div id="stick"></div></div>
-    <button id="touch-interact">E</button>
-    <button id="touch-run">⇧</button>
+    <button id="touch-interact" data-key="e">Agir</button>
+    <button id="touch-attack" data-key="attack">Golpe</button>
+    <button id="touch-jump" data-key=" ">Pular</button>
+    <button id="touch-run">Correr</button>
+    <button id="touch-mount" data-key="f">Montar</button>
+    <button id="touch-call" data-key="h">Chamar</button>
   </div>
 
   <!-- Diálogo -->
@@ -97,9 +116,9 @@
 
   <!-- Mapa -->
   <div id="map" class="panel hidden">
-    <div class="panel-head"><h2>O Mundo Mediterrâneo — Século I</h2><button class="close">✕</button></div>
-    <canvas id="map-canvas" width="900" height="520"></canvas>
-    <p class="muted map-hint">Regiões desbloqueadas podem ser revisitadas clicando no ponto.</p>
+    <div class="panel-head"><h2 id="map-title">Mapa</h2><button id="map-mode">Ver capítulos</button><button class="close" aria-label="Fechar">✕</button></div>
+    <div class="map-body"><canvas id="map-canvas" width="900" height="520"></canvas><div id="map-legend"></div></div>
+    <p class="muted map-hint" id="map-hint"></p>
   </div>
 
   <!-- Pausa -->
@@ -107,11 +126,13 @@
     <div class="panel-head"><h2>Pausa</h2><button class="close">✕</button></div>
     <div class="menu">
       <button data-action="resume">Retomar</button>
+      <button data-action="hub" class="story-only">Voltar ao mundo aberto</button>
       <button data-action="quality">Qualidade: <span id="quality-label">Alta</span></button>
       <button data-action="audio">Áudio: <span id="audio-label">Ligado</span></button>
       <button data-action="title">Menu principal</button>
       <button data-action="reset">Apagar progresso</button>
     </div>
+    <div id="diary"></div>
   </div>
 
   <script type="module" src="js/main.js"></script>

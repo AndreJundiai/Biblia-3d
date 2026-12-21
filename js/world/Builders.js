@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { materials, PIGMENTS, SKIN_TONES } from './Materials.js';
 import { rng } from '../core/Noise.js';
+import { makeFigure } from '../characters/Humanoid.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 const M = () => materials();
@@ -41,7 +42,7 @@ export function house(world, x, z, { w = 6, d = 6, h = 3.2, mat = M().basalt, ro
   g.position.set(x, y - 0.1, z);
   g.rotation.y = rot;
   world.add(g);
-  world.addBoxCollider(x, z, w + (stairs ? 1.8 : 0), d, rot);
+  world.addBoxCollider(x, z, w + (stairs ? 1.8 : 0), d, rot, h + 0.8);
   return g;
 }
 
@@ -399,179 +400,11 @@ export function marketStall(world, x, z, rot = 0, seed = 1) {
 
 // ---------------------------------------------------------------- Figuras
 // Corpo: túnica (torno) + mangas; "pele": cabeça com rosto pintado + pescoço, mãos e pés.
-// Tudo fundido em poucas geometrias para que as multidões continuem com poucos draw calls.
-const robeGeo = (() => {
-  const pts = [
-    [0.0, 0], [0.42, 0], [0.36, 0.6], [0.3, 1.1], [0.29, 1.3], [0.2, 1.45], [0.07, 1.5], [0.0, 1.5],
-  ].map(([x, y]) => new THREE.Vector2(x, y));
-  const parts = [new THREE.LatheGeometry(pts, 14)];
-  for (const s of [-1, 1]) {
-    // Mangas largas, levemente para a frente
-    const sleeve = new THREE.CylinderGeometry(0.075, 0.11, 0.55, 8);
-    sleeve.rotateZ(s * 0.16);
-    sleeve.rotateX(-0.25);
-    sleeve.translate(s * 0.31, 1.13, 0.05);
-    parts.push(sleeve);
-  }
-  return mergeGeometries(parts.map(g => g.toNonIndexed()));
-})();
-
-function flatUV(geo, u = 0.05, v = 0.15) {
-  const uv = geo.attributes.uv;
-  for (let i = 0; i < uv.count; i++) uv.setXY(i, u, v);
-  return geo;
-}
-const skinGeo = (() => {
-  const head = new THREE.SphereGeometry(0.15, 20, 14);
-  head.scale(0.92, 1.08, 0.98);
-  head.translate(0, 1.67, 0);
-  const nose = flatUV(new THREE.ConeGeometry(0.022, 0.06, 6));
-  nose.rotateX(Math.PI / 2 + 0.3);
-  nose.translate(0, 1.655, 0.155);
-  const neck = flatUV(new THREE.CylinderGeometry(0.055, 0.065, 0.12, 8));
-  neck.translate(0, 1.52, 0);
-  const parts = [head, nose, neck];
-  for (const s of [-1, 1]) {
-    const ear = flatUV(new THREE.SphereGeometry(0.035, 8, 6));
-    ear.scale(0.45, 1.25, 0.8);
-    ear.translate(s * 0.138, 1.665, -0.01);
-    parts.push(ear);
-    const hand = flatUV(new THREE.SphereGeometry(0.05, 8, 6));
-    hand.scale(0.8, 1.1, 0.9);
-    hand.translate(s * 0.35, 0.83, 0.12);
-    const foot = flatUV(new THREE.SphereGeometry(0.06, 8, 6));
-    foot.scale(0.8, 0.45, 1.6);
-    foot.translate(s * 0.11, 0.025, 0.36);
-    parts.push(hand, foot);
-  }
-  return mergeGeometries(parts.map(g => g.toNonIndexed()));
-})();
-
-export const FIGURE_GEO = {
-  robe: robeGeo,
-  head: skinGeo,
-  // Capuz/manto de cabeça aberto na frente, para o rosto aparecer
-  hood: new THREE.SphereGeometry(0.185, 14, 10, Math.PI / 2 + 0.95, Math.PI * 2 - 1.9, 0, Math.PI * 0.62).translate(0, 1.69, -0.015),
-};
-
-// Textura de rosto (equiretangular): o branco é tingido pela cor da pele de cada pessoa.
-// Tipos: 'man' (barba cheia), 'elder' (barba grisalha), 'woman', 'roman' (barbeado),
-// 'youth' (jovem sem barba, cabelo curto com laterais raspadas — usado na Testemunha).
-const faceCache = {};
-export function faceTexture(kind = 'man') {
-  if (faceCache[kind]) return faceCache[kind];
-  const cv = document.createElement('canvas');
-  cv.width = 512; cv.height = 256;
-  const g = cv.getContext('2d');
-  g.fillStyle = '#ffffff'; g.fillRect(0, 0, 512, 256);
-  const cx = 128; // u = 0.25 → frente (+z)
-  const hair = kind === 'elder' ? '#d8d2c8' : kind === 'youth' ? '#1c120c' : '#2a1c12';
-  const ell = (x, y, rx, ry, color, rot = 0) => { g.fillStyle = color; g.beginPath(); g.ellipse(x, y, rx, ry, rot, 0, Math.PI * 2); g.fill(); };
-
-  // Volume: sombras suaves de bochechas, têmporas e queixo
-  const shade = (x, y, r, a) => { const gr = g.createRadialGradient(x, y, 0, x, y, r); gr.addColorStop(0, `rgba(120,70,50,${a})`); gr.addColorStop(1, 'rgba(120,70,50,0)'); g.fillStyle = gr; g.fillRect(x - r, y - r, r * 2, r * 2); };
-  for (const s of [-1, 1]) { shade(cx + s * 44, 145, 26, 0.22); shade(cx + s * 50, 100, 22, 0.15); }
-  shade(cx, 178, 22, 0.15);
-  const glow = (x, y, r, a) => { const gr = g.createRadialGradient(x, y, 0, x, y, r); gr.addColorStop(0, `rgba(255,240,225,${a})`); gr.addColorStop(1, 'rgba(255,240,225,0)'); g.fillStyle = gr; g.fillRect(x - r, y - r, r * 2, r * 2); };
-  glow(cx, 92, 26, 0.5); glow(cx, 132, 8, 0.6); for (const s of [-1, 1]) glow(cx + s * 30, 138, 12, 0.35);
-
-  // Cabelo
-  g.fillStyle = hair;
-  if (kind === 'youth') {
-    g.fillRect(0, 0, 512, 66);
-    g.beginPath(); g.ellipse(cx, 66, 58, 16, 0, 0, Math.PI); g.fill();     // franja curta
-    g.fillStyle = 'rgba(28,18,12,0.45)';                                    // laterais raspadas (degradê)
-    g.fillRect(cx + 56, 60, 512 - 112, 60);
-    g.fillRect(cx + 70, 60, 512 - 140, 80);
-    g.fillStyle = hair; g.fillRect(cx + 90, 0, 512 - 180, 100);            // topo/nuca
-  } else {
-    g.fillRect(0, 0, 512, kind === 'woman' ? 92 : 80);
-    g.fillRect(cx + 70, 0, 512 - 140, kind === 'woman' ? 230 : 150);
-    g.beginPath(); g.ellipse(cx, 82, 62, 22, 0, 0, Math.PI); g.fill();
-  }
-  // Órbitas
-  for (const s of [-1, 1]) ell(cx + s * 22, 118, 16, 9, 'rgba(110,70,55,0.28)');
-  // Sobrancelhas (grossas e escuras no jovem)
-  g.strokeStyle = kind === 'elder' ? '#8a8278' : '#1e120a'; g.lineCap = 'round';
-  g.lineWidth = kind === 'youth' ? 7 : kind === 'woman' ? 3.5 : 5;
-  for (const s of [-1, 1]) { g.beginPath(); g.moveTo(cx + s * 9, 105); g.quadraticCurveTo(cx + s * 22, 98, cx + s * 35, 104); g.stroke(); }
-  // Olhos amendoados com pálpebras
-  for (const s of [-1, 1]) {
-    const ex = cx + s * 22, ey = 119;
-    g.fillStyle = '#f2ece2';
-    g.beginPath(); g.moveTo(ex - 11, ey); g.quadraticCurveTo(ex, ey - 8, ex + 11, ey); g.quadraticCurveTo(ex, ey + 6, ex - 11, ey); g.fill();
-    ell(ex, ey, 4.8, 4.8, '#3b2416'); ell(ex, ey, 2.2, 2.2, '#0a0604'); ell(ex - 1.4, ey - 1.6, 1.1, 1.1, '#ffffff');
-    g.strokeStyle = '#140a04'; g.lineWidth = 2.4;
-    g.beginPath(); g.moveTo(ex - 12, ey + 0.5); g.quadraticCurveTo(ex, ey - 9, ex + 12, ey - 0.5); g.stroke();   // pálpebra superior
-    g.strokeStyle = 'rgba(90,50,35,0.6)'; g.lineWidth = 1.2;
-    g.beginPath(); g.moveTo(ex - 9, ey + 3); g.quadraticCurveTo(ex, ey + 7, ex + 10, ey + 2); g.stroke();       // pálpebra inferior
-    g.strokeStyle = 'rgba(90,50,35,0.35)'; g.lineWidth = 1.5;
-    g.beginPath(); g.moveTo(ex - 10, ey - 7); g.quadraticCurveTo(ex, ey - 13, ex + 11, ey - 6); g.stroke();     // dobra
-  }
-  // Nariz: sombra lateral e narinas
-  g.strokeStyle = 'rgba(110,65,45,0.35)'; g.lineWidth = 2;
-  g.beginPath(); g.moveTo(cx - 6, 112); g.quadraticCurveTo(cx - 8, 130, cx - 10, 136); g.stroke();
-  for (const s of [-1, 1]) ell(cx + s * 6, 138, 3.2, 2, 'rgba(70,35,25,0.55)');
-  // Boca: lábio superior mais escuro, inferior cheio e avermelhado
-  const lipTop = kind === 'woman' ? '#a24a44' : kind === 'youth' ? '#a8504a' : '#83483a';
-  const lipBot = kind === 'woman' ? '#c0645a' : kind === 'youth' ? '#c46a60' : '#9a5a4a';
-  g.fillStyle = lipTop;
-  g.beginPath(); g.moveTo(cx - 14, 153); g.quadraticCurveTo(cx - 6, 146, cx, 149); g.quadraticCurveTo(cx + 6, 146, cx + 14, 153); g.quadraticCurveTo(cx, 154, cx - 14, 153); g.fill();
-  g.fillStyle = lipBot;
-  g.beginPath(); g.moveTo(cx - 13, 153.5); g.quadraticCurveTo(cx, 164, cx + 13, 153.5); g.quadraticCurveTo(cx, 155, cx - 13, 153.5); g.fill();
-  ell(cx - 2, 157, 4, 1.5, 'rgba(255,230,220,0.35)');
-  g.strokeStyle = 'rgba(60,25,20,0.7)'; g.lineWidth = 1.3;
-  g.beginPath(); g.moveTo(cx - 14, 153); g.quadraticCurveTo(cx, 155.5, cx + 14, 153); g.stroke();
-  // Barba (homens e anciãos), cheia como era costume entre judeus do séc. I
-  if (kind === 'man' || kind === 'elder') {
-    g.fillStyle = hair;
-    g.beginPath();
-    g.moveTo(cx - 62, 110); g.quadraticCurveTo(cx - 58, 150, cx - 30, 178);
-    g.quadraticCurveTo(cx, 200, cx + 30, 178); g.quadraticCurveTo(cx + 58, 150, cx + 62, 110);
-    g.lineTo(cx + 46, 112); g.quadraticCurveTo(cx + 40, 140, cx + 20, 146);
-    g.lineTo(cx - 20, 146); g.quadraticCurveTo(cx - 40, 140, cx - 46, 112); g.closePath(); g.fill();
-    ell(cx, 145, 20, 5, hair);
-    g.fillStyle = lipBot; g.beginPath(); g.ellipse(cx, 156, 9, 3, 0, 0, Math.PI * 2); g.fill();
-  } else if (kind === 'youth' || kind === 'roman') {
-    // Sombra leve de barba feita
-    g.fillStyle = 'rgba(60,40,30,0.08)';
-    g.beginPath(); g.ellipse(cx, 160, 40, 26, 0, 0, Math.PI * 2); g.fill();
-  }
-  const t = new THREE.CanvasTexture(cv);
-  t.colorSpace = THREE.SRGBColorSpace;
-  t.anisotropy = 4;
-  faceCache[kind] = t;
-  return t;
-}
-export function skinMaterial(color, kind = 'man') {
-  return new THREE.MeshStandardMaterial({ color, map: faceTexture(kind), roughness: 0.65 });
-}
-
-export function figure({ robe = 0xd8ccb0, skin = 0x9e6b47, hood = null, scale = 1, glow = false, armor = false, face = 'man' } = {}) {
+// ---------------------------------------------------------------- Pessoas
+// Corpo, rosto e animação vivem em characters/Humanoid.js; aqui fica só a API usada pelas cenas.
+export function figure({ glow = false, armor = false, face = 'man', robe = 0xd8ccb0, long, ...o } = {}) {
   if (armor && face === 'man') face = 'roman';
-  const g = new THREE.Group();
-  const robeMat = glow ? materials().glow(robe, 0.6) : materials().cloth(robe);
-  const body = mesh(FIGURE_GEO.robe, robeMat);
-  g.add(body);
-  const head = mesh(FIGURE_GEO.head, skinMaterial(skin, face));
-  g.add(head);
-  if (hood !== null) { const hm = materials().cloth(hood); hm.side = THREE.DoubleSide; g.add(mesh(FIGURE_GEO.hood, hm)); }
-  if (armor) {
-    // Legionário: lorica segmentata, galea com crista, scutum e pilum
-    const lor = mesh(new THREE.CylinderGeometry(0.3, 0.33, 0.55, 12), materials().iron, 0, 1.1, 0);
-    g.add(lor);
-    const helm = mesh(new THREE.SphereGeometry(0.175, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.42), materials().iron, 0, 1.71, 0);
-    g.add(helm);
-    const crest = mesh(new THREE.BoxGeometry(0.05, 0.15, 0.35), materials().cloth(0x9c2b1b), 0, 1.9, 0);
-    g.add(crest);
-    const shield = mesh(new THREE.BoxGeometry(0.7, 1.0, 0.08), materials().cloth(0x8a2418), -0.4, 0.95, 0.15);
-    shield.rotation.y = 0.3;
-    g.add(shield);
-    const spear = mesh(new THREE.CylinderGeometry(0.02, 0.02, 2.2, 5), materials().darkWood, 0.38, 1.1, 0.1);
-    g.add(spear);
-  }
-  g.scale.setScalar(scale);
-  return g;
+  return makeFigure({ ...o, robe: armor ? 0x8a2418 : robe, face, armor, glow: glow ? 0.6 : 0, long: long ?? (armor ? 0 : face === 'youth' ? 0 : 1), mantle: o.mantle ?? (!armor && o.hood != null && face !== 'youth' ? 1 : 0) });
 }
 
 export function randomFigure(seed, opts = {}) {
@@ -596,7 +429,7 @@ export function radiantFigure(world, x, z, { color = 0xfff4e0, y, light = true }
   halo.position.y = 1.2;
   f.add(halo);
   if (light) {
-    const l = new THREE.PointLight(0xffe2a0, 8, 12, 2);
+    const l = new THREE.PointLight(0xffe2a0, 5, 12, 2);
     l.position.y = 2;
     f.add(l);
   }
@@ -619,7 +452,8 @@ export function npc(world, x, z, opts = {}, rot) {
 // Lâminas instanciadas (milhares numa só chamada de desenho); o vento é aplicado no
 // vertex shader usando a posição de cada instância, então não custa nada na CPU.
 const grassShared = { time: { value: 0 } };
-export function grass(world, count, area, { seed = 5, color = 0x6f7f3a, tip = 0xb8b060, height = 0.55, avoid, minH = 0.4 } = {}) {
+export const grassTime = grassShared.time;
+export function grassKit({ seed = 5, color = 0x6f7f3a, tip = 0xb8b060 } = {}) {
   // Tufo de 5 lâminas finas; normais para cima para serem iluminadas como o solo
   const parts = [];
   const rb = rng(seed + 99);
@@ -654,6 +488,11 @@ export function grass(world, count, area, { seed = 5, color = 0x6f7f3a, tip = 0x
         transformed.x += w * bend * 0.35;
         transformed.z += w * bend * 0.18;`);
   };
+  return { geo: blade, mat };
+}
+
+export function grass(world, count, area, { seed = 5, color, tip, height = 0.55, avoid, minH = 0.4 } = {}) {
+  const { geo: blade, mat } = grassKit({ seed, color, tip });
   count = Math.floor(count * (world.grassScale ?? 1));
   const inst = new THREE.InstancedMesh(blade, mat, Math.max(1, count));
   const r = rng(seed);

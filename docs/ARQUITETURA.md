@@ -18,13 +18,22 @@ mantém a mesma divisão de módulos, para que o design e os dados possam ser le
 | `NT_CrowdAI`: Mass Entity + State Trees | Estrutura de arrays (SoA), `InstancedMesh`, hash espacial para separação, estados WANDER/GATHER/KNEEL/FLEE/PATROL/CHASE, cone de visão para furtividade | `js/crowd/Crowd.js` |
 | `NT_DialogueAndLore` | Diálogos com `r: 'Mt 5:3'`, escolhas que alteram virtudes e flags, desbloqueio do códice | `js/dialogue/Dialogue.js`, `js/data/codex.js` |
 | `NT_ApocalypseVFX`: Niagara, volumétricos, Chaos | Emissores de partículas em shader, trilhas de cometa, feixes de luz com fresnel, bloom (UnrealBloomPass), tremor de câmera | `js/vfx/Particles.js`, `js/regions/visao.js` |
-| MetaHumans + Chaos Cloth | Figuras estilizadas (túnica em torno, capuz) com pigmentos e tons de pele do Levante e de Roma; balanço procedural | `js/world/Builders.js` |
+| MetaHumans + Chaos Cloth | Corpo articulado com rosto, cabelo, barba e roupas variados, animado no vertex shader por instância | `js/characters/Humanoid.js` |
 | MetaSounds | WebAudio: drone modal, lira Karplus-Strong, reverb de convolução, ruído filtrado para vento/ondas/multidão, shofar | `js/audio/AudioEngine.js` |
+
+## Mundo aberto (`js/regions/terra.js` + `js/sandbox/`)
+
+- `geography.js`: cidades, estradas, relevo em blocos com máscara pintada e arte do mapa.
+- `towns.js`: geometria das cidades fundida por material, vegetação instanciada com descarte por distância, grama que segue o jogador.
+- `Sandbox.js`: suspeita e soldados, salteadores, montarias, lojas e trabalhos.
+- `content.js`: textos; `config.js`: todos os valores de equilíbrio; `HUD.js`: minimapa e mapa grande.
+- Resumo de design e lista de funcionalidades: `design/game-brief.md`.
+- `main.js` baixa a qualidade sozinho se os quadros ficarem lentos.
 
 ## Regras de memória e desempenho aplicadas
 
 - Uma região viva por vez; `World.clear()` descarta geometrias e materiais ao trocar.
-- Multidões em 3 draw calls (`InstancedMesh` de túnica, cabeça e capuz) por multidão.
+- Multidões em poucos draw calls (`HumanoidSet`, `InstancedMesh` com atributos por pessoa).
 - Pedras e props repetidos instanciados; colisão 2.5D barata (caixas giradas, círculos, plataformas, rampas).
 - `renderer.compile()` antes de revelar a região, para evitar engasgos de compilação de shader.
 - Qualidade Alta/Baixa (pixel ratio, resolução de sombra, bloom) no menu de pausa; padrão Baixa em telas touch.

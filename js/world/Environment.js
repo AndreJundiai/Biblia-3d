@@ -127,7 +127,7 @@ export class Environment {
       this.scene.environment = this.envRT.texture;
       return;
     }
-    if (!force && Math.abs(this.time - this.envTime) < 0.004) return;
+    if (!force && Math.abs(this.time - this.envTime) < 0.02) return;
     this.envTime = this.time;
     const old = this.envRT;
     this.envRT = this.pmrem.fromScene(this.envScene, 0.02, 0.1, 100);
@@ -139,6 +139,10 @@ export class Environment {
     this.fixedTime = cfg.fixedTime ?? false;
     if (cfg.time !== undefined) this.time = cfg.time;
     this.baseFog = cfg.fog ?? 0.004;
+    this.timeSpeed = cfg.timeSpeed ?? 1 / 600;
+    this.exposure = cfg.exposure ?? 1;
+    const R = cfg.shadowRange ?? 45, sc = this.sun.shadow.camera;
+    if (sc.right !== R) { sc.left = sc.bottom = -R; sc.right = sc.top = R; sc.updateProjectionMatrix(); }
     this.fogTint.set(cfg.fogColor ?? 0xd9c7a2);
     this.overcast = cfg.overcast ?? 0;
     this.darkness = 0;
@@ -178,7 +182,7 @@ export class Environment {
     u.sunPosition.value.copy(this.sunDir);
     u.rayleigh.value = lerp(1.4, 4, this.overcast) * (1 - this.darkness * 0.9);
     u.turbidity.value = lerp(6, 18, this.overcast);
-    this.renderer.toneMappingExposure = lerp(0.42, 0.55, day) * (1 - dark * 0.75) + (this.vision ? 0.4 : 0);
+    this.renderer.toneMappingExposure = this.exposure * lerp(0.42, 0.55, day) * (1 - dark * 0.75) + (this.vision ? 0.4 : 0);
 
     // Sol segue o jogador para manter a resolução de sombra
     this.sun.position.copy(focus).addScaledVector(this.sunDir, 120);
@@ -190,8 +194,8 @@ export class Environment {
     const night = 1 - day;
     this.moon.position.copy(focus).add(new THREE.Vector3(-40, 80, 30));
     this.moon.target.position.copy(focus);
-    this.moon.intensity = night * 1.4;
-    this.hemi.intensity = lerp(0.45, 0.75, day) * (1 - dark * 0.6);
+    this.moon.intensity = night * 2.6;
+    this.hemi.intensity = lerp(0.95, 0.75, day) * (1 - dark * 0.6);
     this.hemi.color.setRGB(lerp(0.35, 0.8, day), lerp(0.42, 0.88, day), lerp(0.7, 1.0, day));
 
     this.stars.visible = !this.vision ? night > 0.2 : !!this.vision.stars;

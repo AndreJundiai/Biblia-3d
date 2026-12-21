@@ -159,6 +159,42 @@ export class AudioEngine {
     semis.forEach((s, i) => setTimeout(() => this.pluck(this.freq(s), vel), i * 90));
   }
 
+  // Efeitos do mundo aberto, todos sintetizados
+  noise(freq, dur, vol, type = 'bandpass', q = 1) {
+    const c = this.ctx, t = c.currentTime, s = c.createBufferSource(); s.buffer = this.nb ||= this.noiseBuffer(1);
+    const f = c.createBiquadFilter(); f.type = type; f.frequency.value = freq; f.Q.value = q;
+    const g = c.createGain(); g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+    s.connect(f).connect(g).connect(this.dry); s.start(t, Math.random() * 0.5); s.stop(t + dur);
+  }
+  tone(f0, f1, dur, vol, type = 'sine', delay = 0) {
+    const c = this.ctx, t = c.currentTime + delay, o = c.createOscillator(), g = c.createGain(); o.type = type;
+    o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + dur);
+    g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(vol, t + 0.015); g.gain.exponentialRampToValueAtTime(0.0008, t + dur);
+    o.connect(g); g.connect(this.dry); g.connect(this.reverb); o.start(t); o.stop(t + dur + 0.02);
+  }
+  sfx(n, a) {
+    if (!this.ctx || !this.enabled) return;
+    switch (n) {
+      case 'swing': this.noise(900, 0.16, 0.25); break;
+      case 'hit': this.noise(260, 0.16, 0.9, 'lowpass'); this.tone(150, 60, 0.13, 0.4); break;
+      case 'hurt': this.tone(190, 80, 0.22, 0.4, 'triangle'); this.noise(400, 0.12, 0.4); break;
+      case 'coin': this.tone(1900, 1850, 0.25, 0.12); this.tone(2540, 2500, 0.35, 0.1, 'sine', 0.07); break;
+      case 'jar': this.noise(2600, 0.3, 0.6, 'highpass'); this.noise(700, 0.12, 0.6); break;
+      case 'pick': this.tone(700, 1050, 0.12, 0.14); break;
+      case 'tick': this.tone(520, 510, 0.18, 0.2, 'triangle'); break;
+      case 'eat': this.noise(1200, 0.08, 0.4); setTimeout(() => this.noise(1000, 0.08, 0.4), 170); break;
+      case 'splash': this.noise(800, 0.6, 0.5, 'lowpass'); break;
+      case 'whistle': this.tone(1500, 2300, 0.22, 0.13); this.tone(2300, 1700, 0.3, 0.13, 'sine', 0.24); break;
+      case 'alert': this.tone(196, 196, 0.35, 0.2, 'sawtooth'); this.tone(294, 294, 0.5, 0.2, 'sawtooth', 0.33); break;
+      case 'start': this.tone(294, 294, 0.25, 0.14, 'triangle'); this.tone(440, 440, 0.4, 0.14, 'triangle', 0.18); break;
+      case 'baa': { const v = 0.12 * (a ?? 1); for (let i = 0; i < 5; i++) this.tone(430 - i * 8, 400, 0.1, v, 'sawtooth', i * 0.09); break; }
+      case 'neigh': if (a === 'camelo') this.tone(150, 90, 0.7, 0.2, 'sawtooth'); else if (a === 'jumento') { this.tone(520, 700, 0.3, 0.1, 'sawtooth'); this.tone(330, 260, 0.4, 0.12, 'sawtooth', 0.32); } else for (let i = 0; i < 7; i++) this.tone(1000 - i * 70, 900 - i * 80, 0.1, 0.07, 'sawtooth', i * 0.08); break;
+    }
+  }
+  step(v) { if (this.ctx && this.enabled) this.noise(v > 5 ? 520 : 380, 0.07, v > 5 ? 0.16 : 0.09, 'lowpass'); }
+  hoof(hard) { if (this.ctx && this.enabled) { this.tone(hard ? 170 : 120, 60, 0.07, hard ? 0.22 : 0.15, 'triangle'); this.noise(900, 0.04, 0.1); } }
+  voice() { if (this.ctx && this.enabled) for (let i = 0; i < 3; i++) this.tone(150 + Math.random() * 60, 130 + Math.random() * 70, 0.12, 0.09, 'triangle', i * 0.13); }
+
   silence(seconds) {
     if (!this.ctx) return;
     const t = this.ctx.currentTime;

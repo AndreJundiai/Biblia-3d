@@ -72,14 +72,7 @@ export function textures() {
       }
     }, 40),
     limestone: canvasTex(512, (g, s) => ashlar(g, s, '#d9c9a3', '#a99a78', 6, 0.08)),
-    basalt: canvasTex(512, (g, s) => {
-      g.fillStyle = '#2a2826'; g.fillRect(0, 0, s, s);
-      for (let i = 0; i < 160; i++) {
-        const x = Math.random() * s, y = Math.random() * s, r = 14 + Math.random() * 26;
-        g.fillStyle = shade('#3b3835', (Math.random() - 0.5) * 0.12);
-        g.beginPath(); g.ellipse(x, y, r, r * 0.7, Math.random() * 3, 0, Math.PI * 2); g.fill();
-      }
-    }),
+    basalt: canvasTex(512, (g, s) => ashlar(g, s, '#6a635b', '#8d8471', 7, 0.09)),
     plaster: canvasTex(256, (g, s) => speckle(g, s, '#e6dcc6', 40, 3000, 0.12)),
     wood: canvasTex(256, (g, s) => {
       g.fillStyle = '#6b4a2c'; g.fillRect(0, 0, s, s);

@@ -13,10 +13,15 @@ import { World } from './world/World.js';
 import { Player } from './player/Player.js';
 import { Dialogue } from './dialogue/Dialogue.js';
 import { AudioEngine } from './audio/AudioEngine.js';
+import { humanTime } from './characters/Humanoid.js';
 import { emitter, lightBeam } from './vfx/Particles.js';
 import { CODEX, LETTERS } from './data/codex.js';
 import { drawMap, mapHitTest } from './ui/MapView.js';
 
+import terra from './regions/terra.js';
+import { LEGEND, drawIcon } from './sandbox/HUD.js';
+import { TRY } from './sandbox/content.js';
+import { HALF, SIZE } from './sandbox/geography.js';
 import belem from './regions/belem.js';
 import galileia from './regions/galileia.js';
 import jerusalem from './regions/jerusalem.js';
@@ -27,7 +32,9 @@ import patmos from './regions/patmos.js';
 import visao from './regions/visao.js';
 import novajerusalem from './regions/novajerusalem.js';
 
-export const REGIONS = [belem, galileia, jerusalem, damasco, efeso, roma, patmos, visao, novajerusalem];
+export const REGIONS = [terra, belem, galileia, jerusalem, damasco, efeso, roma, patmos, visao, novajerusalem];
+// Capítulos encadeados não voltam ao mundo aberto entre si
+const CHAIN = ['visao', 'novajerusalem'];
 const REGION_BY_ID = Object.fromEntries(REGIONS.map(r => [r.id, r]));
 
 // ------------------------------------------------------------------ Renderer
@@ -175,16 +182,22 @@ let loading = false;
 let paused = true;
 let busyCount = 0;
 const ctx = {
-  scene, camera, world, state, player, env, audio,
+  scene, camera, world, state, player, env, audio, input,
+  sandbox: null,
+  refresh: () => refreshHUD(),
+  hitstop: s => { slow = s; },
+  banner: (a, b = '') => { const e = $('#banner'); e.querySelector('b').textContent = a; e.querySelector('span').textContent = b; e.classList.remove('show'); void e.offsetWidth; e.classList.add('show'); },
+  enterChapter: id => loadRegion(id),
   busy: () => dialogue.active || loading || busyCount > 0,
   say: async lines => {
     player.frozen = true;
+    if (lines.some(l => l.choices)) input.release();
     busyCount++;
     try { await dialogue.play(lines); } finally { busyCount--; player.frozen = false; refreshHUD(); }
   },
   toast,
   complete: id => { state.complete(id); refreshHUD(); audio.chord([0, 4, 7], 0.18); },
-  travel: (id, opts = {}) => loadRegion(id, opts),
+  travel: (id, opts = {}) => loadRegion(CHAIN.includes(id) ? id : 'terra', opts),
   wait: sleep,
   fade: async (ms, mid) => { busyCount++; await fadeTo(true, false, ms / 2); await mid?.(); await fadeTo(false, false, ms / 2); busyCount--; },
   flash: async (color = 'white', ms = 800) => { await fadeTo(true, color === 'white', ms / 3); await sleep(ms / 3); await fadeTo(false, color === 'white', ms / 3); },
@@ -200,28 +213,39 @@ const ctx = {
   ending: () => showEnding(),
 };
 
+let slow = 0;
 async function loadRegion(id, { white = false } = {}) {
-  const r = REGION_BY_ID[id] || belem;
+  const r = REGION_BY_ID[id] || terra, from = current?.id;
   loading = true;
   ui.prompt.classList.add('hidden');
   await fadeTo(true, white, white ? 1600 : 900);
-  if (player.boat) player.boat = null;
+  if (ctx.sandbox) { ctx.sandbox.destroy(); ctx.sandbox = null; }
+  player.boat = null; player.dismount();
+  $('#loading-tip').textContent = r.id === 'terra' ? 'Preparando a terra…' : '';
+  await sleep(30);
   world.clear();
   rain.amount = 0;
   env.configure(r.env);
+  if (r.id === 'terra' && state.data.sandbox) env.time = state.data.sandbox.time ?? env.time;
   bloom.strength = r.bloom ?? (quality === 'alta' ? 0.18 : 0);
   bloom.threshold = r.bloom ? 0.55 : 0.9;
   audio.setMood(r.mood);
   current = r;
   state.data.region = r.id;
   state.unlockRegion(r.id);
-  state.unlockCodex(r.id === 'novajerusalem' ? 'novaJerusalem' : r.id);
+  if (r.id !== 'terra') state.unlockCodex(r.id === 'novajerusalem' ? 'novaJerusalem' : r.id);
   state.save();
+  const at = r.start ? r.start(state, from) : r.spawn;
+  world.focus = new THREE.Vector3(at.x, 0, at.z);
   r.build(ctx);
   // Garante ponto de nascimento em terra firme
-  let { x, z } = r.spawn;
+  let { x, z } = at;
+  if (r.id === 'terra') [x, z] = world.resolve(x, z, 0.5);
   for (let k = 0; k < 60 && world.groundAt(x, z).deep; k++) { x *= 0.92; z *= 0.92; }
-  player.spawn(world, x, z, r.spawn.heading ?? 0);
+  player.spawn(world, x, z, at.heading ?? 0);
+  if (ctx.sandbox) { const [ox, oz] = world.resolve(x + 3.2, z + 3, 0.8); ctx.sandbox.placeOwn(ox, oz); ctx.sandbox.grass.update(true); }
+  document.body.classList.toggle('open-world', !!ctx.sandbox);
+  $('#loading-tip').textContent = '';
   env.update(0, player.pos);
   // Compila shaders antes de revelar a cena (evita engasgos)
   renderer.compile(scene, camera);
@@ -229,18 +253,21 @@ async function loadRegion(id, { white = false } = {}) {
   await sleep(150);
   loading = false;
   fadeTo(false, white, white ? 2000 : 1200);
-  showCard(r);
+  if (r.id !== 'terra' || !from) showCard(r);
+  else if (from !== 'terra') ctx.banner('De volta à estrada', 'A história continua na estrela dourada');
 }
 
 // ------------------------------------------------------------------ Painéis
 function openPanel(el) {
+  input.release();
+  if (el === ui.pause) renderDiary();
   for (const p of [ui.codex, ui.map, ui.pause]) p.classList.toggle('hidden', p !== el);
   paused = true;
   input.enabled = false;
 }
-function closePanels() {
+function closePanels(e) {
   for (const p of [ui.codex, ui.map, ui.pause]) p.classList.add('hidden');
-  if (ui.title.classList.contains('hidden')) { paused = false; input.enabled = true; }
+  if (ui.title.classList.contains('hidden')) { paused = false; input.enabled = true; if (e?.type === 'click') input.lock(); }
 }
 document.querySelectorAll('.panel .close').forEach(b => b.addEventListener('click', closePanels));
 
@@ -250,7 +277,7 @@ function renderCodex(selected) {
   list.innerHTML = '';
   const cats = {};
   for (const id of state.data.codex) { const e = CODEX[id]; if (e) (cats[e.cat] ||= []).push(id); }
-  const order = ['Sobre', 'Lugares', 'Eventos', 'Pessoas', 'Cultura', 'Epístolas'];
+  const order = ['Sobre', 'Parábolas', 'Lugares', 'Eventos', 'Pessoas', 'Cultura', 'Epístolas'];
   for (const cat of order) {
     if (!cats[cat]) continue;
     const h = document.createElement('li'); h.className = 'cat'; h.textContent = cat; list.appendChild(h);
@@ -275,10 +302,36 @@ function renderCodex(selected) {
 }
 
 const mapCanvas = $('#map-canvas');
-function openMap() { openPanel(ui.map); drawMap(mapCanvas, REGIONS, state, current); }
+let mapMode = 'terra';
+function openMap() { openPanel(ui.map); mapMode = ctx.sandbox ? 'terra' : 'mundo'; paintMap(); }
+function paintMap() {
+  const hub = mapMode === 'terra' && ctx.sandbox;
+  ui.map.classList.toggle('square', !!hub);
+  $('#map-title').textContent = hub ? 'A Terra' : 'O mundo mediterrâneo no século I';
+  $('#map-mode').classList.toggle('hidden', !ctx.sandbox);
+  $('#map-mode').textContent = hub ? 'Ver capítulos' : 'Ver a Terra';
+  $('#map-hint').textContent = hub ? 'Clique para marcar o destino. Clique de novo perto dele para apagar.' : 'Clique num capítulo já visitado para voltar a ele.';
+  const lg = $('#map-legend'); lg.innerHTML = '';
+  if (hub) {
+    ctx.sandbox.hud.bigMap(mapCanvas);
+    for (const [k, n] of LEGEND) { const s = document.createElement('span'), c = document.createElement('canvas'); c.width = c.height = 44; drawIcon(c.getContext('2d'), k, 22, 22, 14); s.append(c, n); lg.append(s); }
+  } else { mapCanvas.width = 900; mapCanvas.height = 520; drawMap(mapCanvas, REGIONS.filter(r => r.id !== 'terra'), state, current); }
+}
+$('#map-mode').addEventListener('click', () => { mapMode = mapMode === 'terra' ? 'mundo' : 'terra'; paintMap(); });
+function renderDiary() {
+  const d = $('#diary'); d.classList.toggle('hidden', !ctx.sandbox); if (!ctx.sandbox) return;
+  const t = ctx.sandbox.save.tried; d.innerHTML = '';
+  const h = document.createElement('h3'); h.textContent = `Diário (${Object.keys(t).length}/${TRY.length})`; d.append(h);
+  const ul = document.createElement('ul'); for (const [k, n] of TRY) { const li = document.createElement('li'); li.textContent = n; if (t[k]) li.className = 'ok'; ul.append(li); } d.append(ul);
+}
 mapCanvas.addEventListener('click', e => {
   const r = mapCanvas.getBoundingClientRect();
-  const id = mapHitTest(REGIONS, state, (e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height);
+  if (mapMode === 'terra' && ctx.sandbox) {
+    const x = (e.clientX - r.left) / r.width * SIZE - HALF, z = (e.clientY - r.top) / r.height * SIZE - HALF, w = ctx.sandbox.waypoint;
+    ctx.sandbox.waypoint = w && Math.hypot(w.x - x, w.z - z) < 30 ? null : { x, z };
+    return paintMap();
+  }
+  const id = mapHitTest(REGIONS.filter(q => q.id !== 'terra'), state, (e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height);
   if (id && id !== current?.id) { closePanels(); loadRegion(id); }
 });
 
@@ -290,7 +343,8 @@ document.querySelectorAll('#hud-buttons button').forEach(b => b.addEventListener
 }));
 ui.pause.querySelectorAll('button[data-action]').forEach(b => b.addEventListener('click', () => {
   const a = b.dataset.action;
-  if (a === 'resume') closePanels();
+  if (a === 'resume') { closePanels(); input.lock(); }
+  if (a === 'hub') { closePanels(); if (current?.id !== 'terra') loadRegion('terra'); }
   if (a === 'quality') { quality = quality === 'alta' ? 'baixa' : 'alta'; store.set('testemunha-quality', quality); applyQuality(); bloom.strength = current?.bloom ?? (quality === 'alta' ? 0.18 : 0); }
   if (a === 'audio') { $('#audio-label').textContent = audio.toggle() ? 'Ligado' : 'Desligado'; }
   if (a === 'title') { closePanels(); showTitle(); }
@@ -305,6 +359,7 @@ ui.pause.querySelectorAll('button[data-action]').forEach(b => b.addEventListener
 function showTitle() {
   paused = true;
   input.enabled = false;
+  input.release();
   ui.title.classList.remove('hidden');
   ui.hud.classList.add('hidden');
   ui.touch.classList.add('hidden');
@@ -318,9 +373,11 @@ function startGame() {
   if (input.isTouch) ui.touch.classList.remove('hidden');
   paused = false;
   input.enabled = true;
+  input.lock();
 }
-$('#btn-new').addEventListener('click', () => { state.reset(); startGame(); loadRegion('belem'); });
-$('#btn-continue').addEventListener('click', () => { state.load(); startGame(); loadRegion(state.data.region); });
+$('#btn-new').addEventListener('click', () => { if (ctx.sandbox) { ctx.sandbox.destroy(); ctx.sandbox = null; } state.reset(); current = null; startGame(); loadRegion('terra'); });
+$('#btn-continue').addEventListener('click', () => { if (ctx.sandbox) { ctx.sandbox.destroy(); ctx.sandbox = null; } state.load(); current = null; startGame(); loadRegion(state.data.region); });
+input.onUnlock = () => { if (!paused && !dialogue.active && !loading) openPanel(ui.pause); };
 $('#btn-chapters').addEventListener('click', () => {
   const list = $('#chapter-list');
   list.classList.toggle('hidden');
@@ -369,9 +426,29 @@ function showEnding() {
 // ------------------------------------------------------------------ Loop
 const clock = new THREE.Clock();
 let elapsed = 0;
+// Aparelho lento: reduz sozinho a qualidade (se o jogador não escolheu uma)
+let lagT = 0, lagN = 0, lagLevel = 0;
+function autoQuality(raw) {
+  if (raw > 0.5) return;                       // aba em segundo plano
+  lagT += raw; lagN++;
+  if (lagT < 5) return;
+  const fps = lagN / lagT; lagT = lagN = 0;
+  if (fps > 27 || store.get('testemunha-quality')) return;
+  if (quality === 'alta') { quality = 'baixa'; applyQuality(); toast('Qualidade reduzida para o jogo ficar mais fluido'); }
+  else if (lagLevel < 2) { lagLevel++; renderer.setPixelRatio(Math.min(devicePixelRatio, 1) * (1 - lagLevel * 0.2)); composer.setPixelRatio(renderer.getPixelRatio()); bloom.enabled = false; }
+}
+let turbo = 0;
 function frame() {
   requestAnimationFrame(frame);
-  const dt = Math.min(clock.getDelta(), 1 / 20);
+  if (turbo) { for (let i = 0; i < turbo; i++) tick(1 / 30); return; } // testes automáticos: lógica sem desenhar
+  tick();
+}
+function tick(fixed) {
+  const raw = fixed ?? clock.getDelta();
+  let dt = Math.min(raw, 1 / 20);
+  if (!fixed && !paused && !loading) autoQuality(raw);
+  if (slow > 0) { slow -= dt; dt *= 0.12; } // pausa curta no impacto
+  humanTime.value += dt;
   if (!paused) {
     elapsed += dt;
     state.data.playTime += dt;
@@ -383,11 +460,12 @@ function frame() {
     }
     if (!loading) {
       player.update(dt, elapsed);
+      (world.focus ||= new THREE.Vector3()).copy(player.pos);
       world.update(dt, elapsed);
       dialogue.update();
       // Interação
       if (!ctx.busy()) {
-        const it = world.nearestInteractable(player.pos);
+        const it = world.nearestInteractable(player.pos) || ctx.sandbox?.extra();
         if (it) {
           ui.prompt.innerHTML = `<kbd>${input.isTouch ? 'Toque E' : 'E'}</kbd>`;
           ui.prompt.appendChild(document.createTextNode(it.label));
@@ -425,7 +503,7 @@ function frame() {
   }
   input.endFrame();
   grade.uniforms.uTime.value = elapsed % 100;
-  composer.render(dt);
+  if (!fixed) composer.render(dt);
 }
 
 // Escape também fecha painéis quando o input do jogo está desabilitado
@@ -457,4 +535,4 @@ addEventListener('keydown', e => {
   if (q && REGION_BY_ID[q]) { state.load(); state.unlockRegion(q); startGame(); loadRegion(q); }
 })();
 
-window.__game = { state, world, player, env, ctx, loadRegion, REGIONS, start: id => { startGame(); return loadRegion(id); } };
+window.__game = { turbo: n => { turbo = n; }, renderer, input, dialogue, state, world, player, env, ctx, loadRegion, REGIONS, start: id => { startGame(); return loadRegion(id); } };

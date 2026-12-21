@@ -3,6 +3,8 @@
 // Ao trocar de região, tudo é descartado e a GPU é liberada (streaming manual por célula).
 import * as THREE from 'three';
 
+const HASH = 12;
+
 export class World {
   constructor(scene) {
     this.scene = scene;
@@ -15,14 +17,16 @@ export class World {
   clear() {
     this.root.traverse(o => {
       if (o.isMesh || o.isPoints || o.isLine || o.isInstancedMesh) {
+        const keep = o.geometry?.userData.keep;
+        if (keep) { o.geometry.index = null; for (const k of keep) o.geometry.deleteAttribute(k); }
         o.geometry?.dispose?.();
+        if (o.isInstancedMesh) o.dispose();
         const mats = Array.isArray(o.material) ? o.material : [o.material];
         mats.forEach(m => { if (m && !m.userData.shared) m.dispose?.(); });
       }
     });
     this.root.clear();
-    this.boxes = [];
-    this.circles = [];
+    this.colliders = new Map(); // hash espacial: célula -> colisores que a tocam
     this.platforms = [];
     this.ramps = [];
     this.updaters = [];
@@ -68,27 +72,55 @@ export class World {
     return { h, deep: false };
   }
 
-  addBoxCollider(x, z, w, d, rot = 0) {
-    this.boxes.push({ x, z, hw: w / 2, hd: d / 2, c: Math.cos(rot), s: Math.sin(rot) });
+  // h: altura do obstáculo acima do solo (usada para a câmera não atravessar paredes)
+  addBoxCollider(x, z, w, d, rot = 0, h = 4) {
+    return this.hash({ x, z, hw: w / 2, hd: d / 2, c: Math.cos(rot), s: Math.sin(rot), h, box: true }, Math.hypot(w, d) / 2);
   }
-  addCircleCollider(x, z, r) { this.circles.push({ x, z, r }); }
+  addCircleCollider(x, z, r) { return this.hash({ x, z, r }, r); }
+  hash(c, R) {
+    R += 1.2; // folga para o raio de quem colide
+    for (let i = Math.floor((c.x - R) / HASH); i <= Math.floor((c.x + R) / HASH); i++) for (let j = Math.floor((c.z - R) / HASH); j <= Math.floor((c.z + R) / HASH); j++) {
+      const k = i * 100003 + j;
+      const cell = this.colliders.get(k);
+      if (cell) cell.push(c); else this.colliders.set(k, [c]);
+    }
+    return c;
+  }
+  cellAt(x, z) { return this.colliders.get(Math.floor(x / HASH) * 100003 + Math.floor(z / HASH)); }
+
+  // Distância livre de (x,y,z) na direção (dx,dy,dz), até max — impede a câmera de entrar em casas.
+  clearance(x, y, z, dx, dy, dz, max) {
+    const step = 0.35;
+    for (let t = 0.6; t < max; t += step) {
+      const px = x + dx * t, py = y + dy * t, pz = z + dz * t;
+      const cell = this.cellAt(px, pz);
+      if (!cell) continue;
+      for (const c of cell) {
+        if (!c.box || c.off) continue;
+        const ex = px - c.x, ez = pz - c.z;
+        if (Math.abs(ex * c.c - ez * c.s) < c.hw + 0.25 && Math.abs(ex * c.s + ez * c.c) < c.hd + 0.25) {
+          c.base ??= this.heightAt(c.x, c.z);
+          if (py < c.base + c.h) return Math.max(0.5, t - step);
+        }
+      }
+    }
+    return max;
+  }
   addPlatform(x, z, w, d, top) { this.platforms.push({ x, z, hw: w / 2, hd: d / 2, top }); }
   addRamp(x, z, w, d, y0, y1, dir) { this.ramps.push({ x, z, hw: w / 2, hd: d / 2, y0, y1, dir }); }
 
   // Empurra um círculo (x,z,r) para fora dos colisores. Retorna a posição corrigida.
   resolve(x, z, r) {
-    for (const c of this.circles) {
-      const dx = x - c.x, dz = z - c.z;
-      const min = r + c.r;
-      const d2 = dx * dx + dz * dz;
-      if (d2 < min * min && d2 > 1e-6) {
-        const d = Math.sqrt(d2);
-        x = c.x + dx / d * min; z = c.z + dz / d * min;
-      }
-    }
-    for (const b of this.boxes) {
-      // Para o espaço local da caixa (rotação em Y: rotation.y = rot)
+    const cell = this.cellAt(x, z);
+    if (cell) for (const b of cell) {
+      if (b.off) continue;
       const dx = x - b.x, dz = z - b.z;
+      if (!b.box) {
+        const min = r + b.r, d2 = dx * dx + dz * dz;
+        if (d2 < min * min && d2 > 1e-6) { const d = Math.sqrt(d2); x = b.x + dx / d * min; z = b.z + dz / d * min; }
+        continue;
+      }
+      // Para o espaço local da caixa (rotação em Y: rotation.y = rot)
       const lx = dx * b.c - dz * b.s;
       const lz = dx * b.s + dz * b.c;
       const ex = b.hw + r, ez = b.hd + r;

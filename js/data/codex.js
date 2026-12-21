@@ -1,5 +1,7 @@
 // Códice enciclopédico. As citações bíblicas são paráfrases livres (não uma tradução protegida),
 // sempre acompanhadas da referência para consulta na sua Bíblia.
+import { PARABLES } from '../sandbox/content.js';
+
 export const CODEX = {
   intro: { cat: 'Sobre', title: 'A Testemunha', text: 'Você é uma testemunha anônima do século I. Não muda a história: caminha por ela. De Belém a Patmos, cada encontro está ancorado em um livro e capítulo do Novo Testamento. As falas são paráfrases — abra sua Bíblia na referência indicada para ler o texto completo.' },
 
@@ -58,6 +60,14 @@ export const CODEX = {
   ep_joao: { cat: 'Epístolas', title: '1, 2 e 3 João', ref: '1Jo 4:7-8', text: 'Deus é amor; quem ama nasceu de Deus.' },
   ep_judas: { cat: 'Epístolas', title: 'Judas', ref: 'Jd 24-25', text: 'Breve exortação a batalhar pela fé, encerrada com uma das doxologias mais belas do Novo Testamento.' },
 };
+
+// Mundo aberto: parábolas encontradas e lições dos trabalhos
+for (const p of PARABLES) CODEX[p.id] = { cat: 'Parábolas', title: p.title, ref: p.ref, text: p.text };
+Object.assign(CODEX, {
+  par_zaqueu: { cat: 'Pessoas', title: 'Zaqueu', ref: 'Lc 19:1-10', text: 'Chefe dos cobradores de impostos em Jericó, baixo de estatura e rico. Subiu numa figueira para ver Jesus passar e acabou recebendo-o em casa. Prometeu dar metade dos bens aos pobres e devolver quatro vezes o que tivesse tirado.' },
+  par_corrida: { cat: 'Cultura', title: 'A coroa que não murcha', ref: '1Co 9:24-25', text: 'Paulo usou as corridas dos estádios como imagem: os atletas se esforçam por uma coroa de folhas que seca; o cristão, por uma que não se desfaz.' },
+  pescaBC: { cat: 'Eventos', title: 'A pesca maravilhosa', ref: 'Lc 5:1-11 · Jo 21:1-11', text: 'Depois de uma noite sem apanhar nada, os pescadores lançaram as redes mais uma vez, e elas quase se romperam. Na praia, deixaram tudo e o seguiram.' },
+});
 
 export const LETTERS = {
   ep_romanos: 'Carta aos Romanos',

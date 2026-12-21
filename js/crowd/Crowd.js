@@ -1,89 +1,83 @@
-// NT_CrowdAI — multidões em estilo ECS (estrutura de arrays, como o Mass Entity da UE5):
-// instanciamento na GPU, hash espacial para separação, e uma máquina de estados por agente
-// (vagar, reunir-se ao redor de um orador, fugir, seguir, patrulhar/perseguir).
+// NT_CrowdAI — multidões em estrutura de arrays, instanciadas na GPU, com hash espacial para
+// separação e uma máquina de estados por agente (passear, conversar, reunir-se, fugir, patrulhar,
+// perseguir, golpear, cair e levantar).
 import * as THREE from 'three';
-import { FIGURE_GEO, skinMaterial } from '../world/Builders.js';
 import { materials, PIGMENTS, SKIN_TONES } from '../world/Materials.js';
+import { HumanoidSet, POSE, HAND, COVER } from '../characters/Humanoid.js';
 import { rng } from '../core/Noise.js';
 
-export const STATE = { WANDER: 0, GATHER: 1, FLEE: 2, IDLE: 3, FOLLOW: 4, PATROL: 5, CHASE: 6, KNEEL: 7 };
+export const STATE = { WANDER: 0, GATHER: 1, FLEE: 2, IDLE: 3, FOLLOW: 4, PATROL: 5, CHASE: 6, KNEEL: 7, DOWN: 8, GONE: 9 };
+export const KIND = { CIVIL: 0, GUARD: 1, RIOTER: 2, BANDIT: 3 };
 
 const CELL = 2.5;
+const STRIKE_TIME = 0.75;
 
 export class Crowd {
-  constructor(world, { count = 120, area = { x: 0, z: 0, w: 60, d: 60 }, seed = 7, palette = PIGMENTS, guards = 0, hostile = 0, speed = 1.2, palms = false } = {}) {
-    this.world = world;
-    this.count = count;
-    this.area = area;
+  constructor(world, { count = 120, area = { x: 0, z: 0, w: 60, d: 60 }, seed = 7, palette = PIGMENTS, guards = 0, hostile = 0, bandits = 0, speed = 1.2, palms = false, sleepR = Infinity, detail = 0.6 } = {}) {
+    Object.assign(this, { world, count, area, palette, sleepR });
     this.r = rng(seed);
     this.baseSpeed = speed;
-    this.px = new Float32Array(count); this.pz = new Float32Array(count); this.py = new Float32Array(count);
-    this.vx = new Float32Array(count); this.vz = new Float32Array(count);
-    this.tx = new Float32Array(count); this.tz = new Float32Array(count);
-    this.state = new Uint8Array(count);
-    this.timer = new Float32Array(count);
-    this.speed = new Float32Array(count);
-    this.phase = new Float32Array(count);
-    this.heading = new Float32Array(count);
-    this.kind = new Uint8Array(count); // 0 civil, 1 legionário, 2 hostil (tumulto)
+    const F = () => new Float32Array(count);
+    this.px = F(); this.pz = F(); this.py = F(); this.vx = F(); this.vz = F(); this.tx = F(); this.tz = F();
+    this.timer = F(); this.speed = F(); this.phase = F(); this.heading = F(); this.size = F();
+    this.pause = F(); this.fall = F(); this.strike = F(); this.cool = F(); this.push = F(); this.pushA = F();
+    this.state = new Uint8Array(count); this.kind = new Uint8Array(count); this.hp = new Uint8Array(count);
     this.focus = new THREE.Vector3();
-    this.alert = 0;
+    this.onStrike = null;       // (i) → golpe do agente i acertou o alvo da perseguição
+    this.alive = true;
 
-    const robeMat = materials().cloth(0xffffff);
-    const hoodMat = materials().cloth(0xffffff);
-    hoodMat.side = THREE.DoubleSide;
-    this.robes = new THREE.InstancedMesh(FIGURE_GEO.robe, robeMat, count);
-    // Rostos: um InstancedMesh por tipo de rosto (homem barbado, mulher, romano barbeado)
-    this.faceKinds = ['man', 'woman', 'roman', 'youth'];
-    this.headSets = this.faceKinds.map(k => new THREE.InstancedMesh(FIGURE_GEO.head, skinMaterial(0xffffff, k), count));
-    this.face = new Uint8Array(count);
-    this.hoods = new THREE.InstancedMesh(FIGURE_GEO.hood, hoodMat, count);
-    const c = new THREE.Color();
+    this.set = new HumanoidSet(count, detail);
+    this.set.mesh.frustumCulled = false;
+    world.add(this.set.mesh);
+    this.looks = [];
     for (let i = 0; i < count; i++) {
-      let x, z, tries = 0;
-      do {
-        x = area.x + (this.r() - 0.5) * area.w;
-        z = area.z + (this.r() - 0.5) * area.d;
-        tries++;
-      } while (tries < 20 && (world.groundAt(x, z).deep || this.blocked(x, z)));
-      this.px[i] = x; this.pz[i] = z;
-      this.speed[i] = speed * (0.7 + this.r() * 0.6);
+      this.place(i);
       this.phase[i] = this.r() * 10;
       this.heading[i] = this.r() * Math.PI * 2;
-      this.state[i] = STATE.WANDER;
-      this.pickWanderTarget(i);
-      if (i < guards) this.kind[i] = 1;
-      else if (i < guards + hostile) this.kind[i] = 2;
-      const k = this.kind[i];
-      c.set(k === 1 ? 0x8a2418 : palette[Math.floor(this.r() * palette.length)]);
-      this.robes.setColorAt(i, c);
-      c.set(SKIN_TONES[Math.floor(this.r() * SKIN_TONES.length)]);
-      this.face[i] = this.kind[i] === 1 ? 2 : (() => { const q = this.r(); return q < 0.42 ? 1 : q < 0.6 ? 3 : 0; })();
-      for (const hs of this.headSets) hs.setColorAt(i, c);
-      c.set(k === 1 ? 0x777b80 : k === 2 ? 0xa82a1c : palette[Math.floor(this.r() * palette.length)]);
-      this.hoods.setColorAt(i, c);
-      if (k === 1) { this.state[i] = STATE.PATROL; this.speed[i] = speed * 0.9; }
-      if (k === 2) { this.state[i] = STATE.PATROL; this.speed[i] = speed * 1.1; }
-    }
-    const zero = new THREE.Matrix4().makeScale(0, 0, 0);
-    for (let i = 0; i < count; i++) this.headSets.forEach((hs, k) => { if (k !== this.face[i]) hs.setMatrixAt(i, zero); });
-    for (const m of [this.robes, ...this.headSets, this.hoods]) {
-      m.castShadow = true; m.receiveShadow = true;
-      m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-      m.frustumCulled = false;
-      world.add(m);
+      this.size[i] = 0.93 + this.r() * 0.13;
+      this.setKind(i, i < guards ? 1 : i < guards + hostile ? 2 : i < guards + hostile + bandits ? 3 : 0);
     }
     if (palms) {
-      // Ramos de palmeira (Jo 12:13)
-      const pg = new THREE.PlaneGeometry(0.25, 1.2).translate(0.35, 2.0, 0.1);
-      const pm = materials().palm;
-      this.palms = new THREE.InstancedMesh(pg, pm, count);
+      // Ramos de palmeira erguidos (Jo 12:13)
+      const pg = new THREE.PlaneGeometry(0.28, 1.1).translate(-0.27, 2.35, 0.3);
+      this.palms = new THREE.InstancedMesh(pg, materials().palm, count);
       this.palms.frustumCulled = false;
       world.add(this.palms);
     }
     this.dummy = new THREE.Object3D();
+    this.dummy.rotation.order = 'YXZ';
     this.grid = new Map();
     world.crowds.push(this);
+  }
+
+  place(i) {
+    const a = this.area;
+    let x, z, tries = 0;
+    do {
+      x = a.x + (this.r() - 0.5) * a.w; z = a.z + (this.r() - 0.5) * a.d;
+      tries++;
+    } while (tries < 20 && (this.world.groundAt(x, z).deep || this.blocked(x, z)));
+    this.px[i] = x; this.pz[i] = z; this.py[i] = this.world.heightAt(x, z);
+    this.pickWanderTarget(i);
+  }
+
+  setKind(i, k) {
+    this.kind[i] = k;
+    const pick = a => a[Math.floor(this.r() * a.length)];
+    const q = this.r(), skin = pick(SKIN_TONES);
+    this.speed[i] = this.baseSpeed * (0.75 + this.r() * 0.5);
+    this.hp[i] = k === 1 ? 4 : k === 3 ? 3 : 1;
+    this.state[i] = k ? STATE.PATROL : STATE.WANDER;
+    let look;
+    if (k === 1) look = { robe: 0x8a2418, skin, face: 'roman', armor: true };
+    else if (k === 3) look = { robe: pick([0x3a2e26, 0x4a3a2a, 0x2e2a2c]), skin, face: 'man', hood: pick([0x5a2a20, 0x2a2420]), cover: COVER.TURBAN, hand: HAND.STAFF, mantle: 1 };
+    else {
+      const face = q < 0.42 ? 'woman' : q < 0.58 ? 'youth' : q < 0.7 ? 'elder' : 'man';
+      const covered = face === 'woman' || this.r() < 0.55;
+      look = { robe: pick(this.palette), skin, face, hood: k === 2 ? 0xa82a1c : pick(this.palette), cover: covered || k === 2 ? undefined : COVER.NONE, long: face !== 'youth' && this.r() < 0.85, mantle: this.r() < 0.45, hand: face === 'elder' ? HAND.STAFF : HAND.NONE };
+    }
+    this.looks[i] = look;
+    this.set.setLook(i, look);
   }
 
   blocked(x, z) {
@@ -95,9 +89,9 @@ export class Crowd {
     const a = this.area;
     for (let k = 0; k < 6; k++) {
       const x = a.x + (this.r() - 0.5) * a.w, z = a.z + (this.r() - 0.5) * a.d;
-      if (!this.world.groundAt(x, z).deep) { this.tx[i] = x; this.tz[i] = z; break; }
+      if (!this.world.groundAt(x, z).deep && !this.blocked(x, z)) { this.tx[i] = x; this.tz[i] = z; break; }
     }
-    this.timer[i] = 4 + this.r() * 8;
+    this.timer[i] = 8 + this.r() * 14;
   }
 
   // Reúne a multidão em anéis ao redor de um ponto (ex.: Sermão do Monte, Mt 5:1).
@@ -115,102 +109,162 @@ export class Crowd {
 
   wander() { for (let i = 0; i < this.count; i++) if (this.kind[i] === 0) { this.state[i] = STATE.WANDER; this.pickWanderTarget(i); } }
   kneel() { for (let i = 0; i < this.count; i++) if (this.kind[i] === 0 && this.state[i] === STATE.GATHER) this.state[i] = STATE.KNEEL; }
-  flee(point) { this.focus.copy(point); for (let i = 0; i < this.count; i++) if (this.kind[i] === 0) { this.state[i] = STATE.FLEE; this.timer[i] = 5 + this.r() * 3; } }
+  flee(point, radius = Infinity) {
+    this.focus.copy(point);
+    for (let i = 0; i < this.count; i++) if (this.kind[i] === 0 && this.state[i] !== STATE.DOWN && Math.hypot(this.px[i] - point.x, this.pz[i] - point.z) < radius) this.fleeOne(i);
+  }
+  fleeOne(i) { this.state[i] = STATE.FLEE; this.timer[i] = 5 + this.r() * 4; this.pause[i] = 0; }
 
   // Detecção furtiva: retorna o índice do hostil/guarda que viu o jogador (ou -1).
-  detect(pos, crouching, hidden = false) {
+  detect(pos, crouching, hidden = false, range0 = 8.5) {
     for (let i = 0; i < this.count; i++) {
       const k = this.kind[i];
-      if (k !== 2 && !(k === 1 && this.guardsHostile)) continue;
+      if ((k < 2 && !(k === 1 && this.guardsHostile)) || this.state[i] >= STATE.DOWN) continue;
       const dx = pos.x - this.px[i], dz = pos.z - this.pz[i];
       const d = Math.hypot(dx, dz);
-      const range = hidden ? 2 : crouching ? 4 : 8.5;
+      const range = hidden ? 2 : crouching ? range0 * 0.45 : range0;
       if (d > range) continue;
       // Cone de visão de 110°
-      const fx = Math.sin(this.heading[i]), fz = Math.cos(this.heading[i]);
-      const dot = (dx * fx + dz * fz) / (d || 1);
+      const dot = (dx * Math.sin(this.heading[i]) + dz * Math.cos(this.heading[i])) / (d || 1);
       if (d < 1.8 || dot > Math.cos(55 * Math.PI / 180)) return i;
     }
     return -1;
   }
 
-  chase(i, target) { this.state[i] = STATE.CHASE; this.chaseTarget = target; this.timer[i] = 6; }
+  chase(i, target, time = 6) { if (this.state[i] < STATE.DOWN) { this.state[i] = STATE.CHASE; this.chaseTarget = target; this.timer[i] = time; this.pause[i] = 0; } }
+
+  // Derruba um agente (não letal: ele se levanta). dir = ângulo do empurrão.
+  knock(i, dir, force = 4, dmg = 1) {
+    if (this.state[i] >= STATE.DOWN) return false;
+    this.hp[i] = Math.max(0, this.hp[i] - dmg);
+    this.push[i] = force; this.pushA[i] = dir; this.strike[i] = 0; this.cool[i] = 1;
+    if (this.kind[i] === 0 || this.hp[i] === 0 || force > 6) { this.state[i] = STATE.DOWN; this.timer[i] = this.hp[i] === 0 && this.kind[i] ? 9 : 3.2; this.heading[i] = dir + Math.PI; }
+    return true;
+  }
+
+  // Índice do agente mais próximo dentro do raio/cone (para golpes e conversas)
+  nearest(pos, radius, heading = null, cone = 0.2) {
+    let best = -1, bd = radius;
+    for (let i = 0; i < this.count; i++) {
+      if (this.state[i] >= STATE.DOWN) continue;
+      const dx = this.px[i] - pos.x, dz = this.pz[i] - pos.z, d = Math.hypot(dx, dz);
+      if (d >= bd || Math.abs(this.py[i] - pos.y) > 2.5) continue;
+      if (heading !== null && d > 0.7 && (dx * Math.sin(heading) + dz * Math.cos(heading)) / d < cone) continue;
+      best = i; bd = d;
+    }
+    return best;
+  }
 
   update(dt, t) {
-    const n = this.count, grid = this.grid;
+    const n = this.count, grid = this.grid, W = this.world;
+    // Longe do jogador a multidão dorme (streaming)
+    if (this.sleepR < Infinity) {
+      const f = W.focus, a = this.area;
+      const far = !this.alive || (f && Math.hypot(Math.max(0, Math.abs(f.x - a.x) - a.w / 2), Math.max(0, Math.abs(f.z - a.z) - a.d / 2)) > this.sleepR);
+      this.set.mesh.visible = !far; this.asleep = far;
+      if (far) return;
+    }
     grid.clear();
     for (let i = 0; i < n; i++) {
-      const key = ((this.px[i] / CELL) | 0) * 7919 + ((this.pz[i] / CELL) | 0);
-      let cell = grid.get(key);
-      if (!cell) grid.set(key, cell = []);
-      cell.push(i);
+      const key = Math.floor(this.px[i] / CELL) * 7919 + Math.floor(this.pz[i] / CELL);
+      const cell = grid.get(key);
+      if (cell) cell.push(i); else grid.set(key, [i]);
     }
     const d = this.dummy;
     for (let i = 0; i < n; i++) {
-      let st = this.state[i];
-      let tx = this.tx[i], tz = this.tz[i];
-      let spd = this.speed[i];
-      this.timer[i] -= dt;
+      const st = this.state[i];
+      if (st === STATE.GONE) { d.position.set(0, -500, 0); d.scale.setScalar(0.001); d.updateMatrix(); this.set.mesh.setMatrixAt(i, d.matrix); continue; }
+      let tx = this.tx[i], tz = this.tz[i], spd = this.speed[i], still = false;
+      this.timer[i] -= dt; this.cool[i] -= dt;
       if (st === STATE.WANDER || st === STATE.PATROL) {
-        if (this.timer[i] < 0 || Math.hypot(tx - this.px[i], tz - this.pz[i]) < 1) { this.pickWanderTarget(i); tx = this.tx[i]; tz = this.tz[i]; }
-        if (st === STATE.WANDER) spd *= 0.6;
+        if (this.pause[i] > 0) { this.pause[i] -= dt; still = true; }
+        else if (this.timer[i] < 0 || Math.hypot(tx - this.px[i], tz - this.pz[i]) < 1) {
+          this.pickWanderTarget(i); tx = this.tx[i]; tz = this.tz[i];
+          if (this.r() < 0.6) this.pause[i] = 2 + this.r() * 9;
+        }
       } else if (st === STATE.FLEE) {
-        const dx = this.px[i] - this.focus.x, dz = this.pz[i] - this.focus.z;
-        const len = Math.hypot(dx, dz) || 1;
+        const dx = this.px[i] - this.focus.x, dz = this.pz[i] - this.focus.z, len = Math.hypot(dx, dz) || 1;
         tx = this.px[i] + dx / len * 10; tz = this.pz[i] + dz / len * 10;
-        spd *= 2.5;
-        if (this.timer[i] < 0) { this.state[i] = STATE.WANDER; this.pickWanderTarget(i); }
+        spd = 4.4;
+        if (this.timer[i] < 0) {
+          if (this.kind[i] === 3 && this.hp[i] === 0) { this.state[i] = STATE.GONE; continue; }
+          this.state[i] = this.kind[i] ? STATE.PATROL : STATE.WANDER; this.pickWanderTarget(i);
+        }
       } else if (st === STATE.CHASE && this.chaseTarget) {
-        tx = this.chaseTarget.x; tz = this.chaseTarget.z; spd *= 2.4;
+        tx = this.chaseTarget.x; tz = this.chaseTarget.z; spd = this.kind[i] === 1 ? 5.8 : 4.9;
+        const dd = Math.hypot(tx - this.px[i], tz - this.pz[i]);
+        if (dd < 1.7) {
+          still = true;
+          if (this.onStrike && this.cool[i] <= 0 && this.strike[i] <= 0) { this.strike[i] = STRIKE_TIME; this.cool[i] = 1.7 + this.r(); this.landed = 0; }
+        }
         if (this.timer[i] < 0) { this.state[i] = STATE.PATROL; this.pickWanderTarget(i); }
+      } else if (st === STATE.DOWN) {
+        still = true;
+        if (this.timer[i] < 0) {
+          if (this.kind[i] === 0 || this.hp[i] === 0) { if (this.kind[i] === 1) { this.hp[i] = 4; this.state[i] = STATE.PATROL; } else this.fleeOne(i); } else this.state[i] = STATE.CHASE, this.timer[i] = 8;
+        }
       }
       let ax = 0, az = 0;
       const dx = tx - this.px[i], dz = tz - this.pz[i];
       const dist = Math.hypot(dx, dz);
       const arrive = (st === STATE.GATHER || st === STATE.KNEEL) ? Math.min(1, dist / 2) : 1;
-      if (dist > 0.3 && st !== STATE.IDLE && st !== STATE.KNEEL) { ax = dx / dist * spd * arrive; az = dz / dist * spd * arrive; }
+      if (!still && dist > 0.3 && st !== STATE.IDLE && st !== STATE.KNEEL) { ax = dx / dist * spd * arrive; az = dz / dist * spd * arrive; }
       // Separação via hash espacial
-      const cx = (this.px[i] / CELL) | 0, cz = (this.pz[i] / CELL) | 0;
-      for (let ox = -1; ox <= 1; ox++) for (let oz = -1; oz <= 1; oz++) {
-        const cell = grid.get((cx + ox) * 7919 + (cz + oz));
-        if (!cell) continue;
-        for (const j of cell) {
-          if (j === i) continue;
-          const sx = this.px[i] - this.px[j], sz = this.pz[i] - this.pz[j];
-          const s2 = sx * sx + sz * sz;
-          if (s2 < 0.81 && s2 > 1e-5) { const s = Math.sqrt(s2); ax += sx / s * (0.9 - s) * 3; az += sz / s * (0.9 - s) * 3; }
+      if (st !== STATE.DOWN) {
+        const cx = Math.floor(this.px[i] / CELL), cz = Math.floor(this.pz[i] / CELL);
+        for (let ox = -1; ox <= 1; ox++) for (let oz = -1; oz <= 1; oz++) {
+          const cell = grid.get((cx + ox) * 7919 + (cz + oz));
+          if (!cell) continue;
+          for (const j of cell) {
+            if (j === i) continue;
+            const sx = this.px[i] - this.px[j], sz = this.pz[i] - this.pz[j], s2 = sx * sx + sz * sz;
+            if (s2 < 0.81 && s2 > 1e-5) { const s = Math.sqrt(s2); ax += sx / s * (0.9 - s) * 3; az += sz / s * (0.9 - s) * 3; }
+          }
         }
       }
-      this.vx[i] += (ax - this.vx[i]) * Math.min(1, dt * 4);
-      this.vz[i] += (az - this.vz[i]) * Math.min(1, dt * 4);
-      let nx = this.px[i] + this.vx[i] * dt, nz = this.pz[i] + this.vz[i] * dt;
-      if (this.world.groundAt(nx, nz).deep) { nx = this.px[i]; nz = this.pz[i]; this.pickWanderTarget(i); }
-      [nx, nz] = this.world.resolve(nx, nz, 0.35);
-      this.px[i] = nx; this.pz[i] = nz;
-      this.py[i] = this.world.heightAt(nx, nz);
+      const e = Math.min(1, dt * 5);
+      this.vx[i] += (ax - this.vx[i]) * e; this.vz[i] += (az - this.vz[i]) * e;
+      let mx = this.vx[i], mz = this.vz[i];
+      if (this.push[i] > 0.1) { mx += Math.sin(this.pushA[i]) * this.push[i]; mz += Math.cos(this.pushA[i]) * this.push[i]; this.push[i] *= Math.exp(-dt * 5); }
       const v = Math.hypot(this.vx[i], this.vz[i]);
-      if (v > 0.15) this.heading[i] = Math.atan2(this.vx[i], this.vz[i]);
-      else if (st === STATE.GATHER || st === STATE.KNEEL) this.heading[i] = Math.atan2(this.focus.x - nx, this.focus.z - nz);
-      // Animação procedural: balanço ao andar, ajoelhar
-      const walk = Math.min(1, v / 1.2);
-      const bob = Math.abs(Math.sin(t * 7 * (0.6 + walk) + this.phase[i])) * 0.05 * walk;
-      const kneel = st === STATE.KNEEL ? 0.62 : 1;
-      d.position.set(nx, this.py[i] + bob, nz);
-      d.rotation.set(Math.sin(t * 7 + this.phase[i]) * 0.04 * walk, this.heading[i], 0);
-      d.scale.set(1, kneel, 1);
-      d.updateMatrix();
-      this.robes.setMatrixAt(i, d.matrix);
-      this.headSets[this.face[i]].setMatrixAt(i, d.matrix);
-      this.hoods.setMatrixAt(i, d.matrix);
-      if (this.palms) {
-        d.rotation.z = Math.sin(t * 4 + this.phase[i]) * 0.35;
-        d.updateMatrix();
-        this.palms.setMatrixAt(i, d.matrix);
+      let y = this.py[i];
+      if (Math.abs(mx) + Math.abs(mz) > 0.02) {
+        let nx = this.px[i] + mx * dt, nz = this.pz[i] + mz * dt;
+        [nx, nz] = W.resolve(nx, nz, 0.35);
+        // Preso contra uma parede: escolhe outro destino
+        if (!still && v > 0.5 && Math.hypot(nx - this.px[i], nz - this.pz[i]) < v * dt * 0.3) this.timer[i] = st === STATE.WANDER || st === STATE.PATROL ? -1 : this.timer[i];
+        const g = W.groundAt(nx, nz);
+        if (g.deep || g.h - y > 1.3) { nx = this.px[i]; nz = this.pz[i]; if (st !== STATE.CHASE) this.pickWanderTarget(i); }
+        this.px[i] = nx; this.pz[i] = nz;
+        y = this.py[i] += (W.heightAt(nx, nz) - y) * Math.min(1, dt * 14);
       }
+      // Direção do olhar
+      let want = null;
+      if (st === STATE.CHASE && this.chaseTarget) want = Math.atan2(dx, dz);
+      else if (v > 0.25) want = Math.atan2(this.vx[i], this.vz[i]);
+      else if (st === STATE.GATHER || st === STATE.KNEEL) want = Math.atan2(this.focus.x - this.px[i], this.focus.z - this.pz[i]);
+      if (want !== null && st !== STATE.DOWN) { let q = want - this.heading[i]; q = Math.atan2(Math.sin(q), Math.cos(q)); this.heading[i] += q * Math.min(1, dt * 7); }
+      // Queda, golpe e passo
+      this.fall[i] += ((st === STATE.DOWN ? 1 : 0) - this.fall[i]) * Math.min(1, dt * (st === STATE.DOWN ? 9 : 4));
+      const amp = Math.min(1.15, v / 2.6);
+      this.phase[i] += dt * (3.2 + v * 1.5) * Math.min(1, v);
+      let pose = st === STATE.KNEEL ? POSE.KNEEL : this.palms ? POSE.PRAISE : this.pause[i] > 0 && i % 3 === 0 ? POSE.TALK : POSE.NORMAL, k = 0;
+      if (this.strike[i] > 0) {
+        const before = this.strike[i];
+        this.strike[i] -= dt;
+        pose = POSE.STRIKE; k = 1 - Math.max(0, this.strike[i]) / STRIKE_TIME;
+        if (before > STRIKE_TIME * 0.5 && this.strike[i] <= STRIKE_TIME * 0.5 && dist < 2.3) this.onStrike?.(i);
+      }
+      this.set.setAnim(i, this.phase[i], amp, pose, k);
+      const f = this.fall[i];
+      d.position.set(this.px[i], y + f * 0.18, this.pz[i]);
+      d.rotation.set(-f * 1.5, this.heading[i], 0);
+      d.scale.setScalar(this.size[i]);
+      d.updateMatrix();
+      this.set.mesh.setMatrixAt(i, d.matrix);
+      if (this.palms) { d.rotation.z = Math.sin(t * 3.5 + this.phase[i]) * 0.1; d.updateMatrix(); this.palms.setMatrixAt(i, d.matrix); }
     }
-    this.robes.instanceMatrix.needsUpdate = true;
-    for (const hs of this.headSets) hs.instanceMatrix.needsUpdate = true;
-    this.hoods.instanceMatrix.needsUpdate = true;
+    this.set.flush();
     if (this.palms) this.palms.instanceMatrix.needsUpdate = true;
   }
 }

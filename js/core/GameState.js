@@ -2,9 +2,9 @@
 const SAVE_KEY = 'testemunha-nt-save-v1';
 
 const DEFAULT_STATE = () => ({
-  region: 'belem',
+  region: 'terra',
   completed: {},          // questId -> true
-  unlockedRegions: ['belem'],
+  unlockedRegions: ['terra', 'belem'],
   codex: ['intro'],       // ids de entradas desbloqueadas
   letters: [],            // epístolas coletadas
   delivered: [],          // epístolas entregues
@@ -28,6 +28,7 @@ export class GameState {
       const raw = localStorage.getItem(SAVE_KEY);
       if (!raw) return false;
       this.data = Object.assign(DEFAULT_STATE(), JSON.parse(raw));
+      if (!this.data.unlockedRegions.includes('terra')) this.data.unlockedRegions.unshift('terra'); // saves antigos
       this.emit('change');
       return true;
     } catch { return false; }

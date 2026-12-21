@@ -5,7 +5,7 @@ import { Water } from '../world/Water.js';
 import { fbm, smoothstep, lerp } from '../core/Noise.js';
 import { house, colonnade, theater, palmTree, cypress, rocks, npc, marketStall, column } from '../world/Builders.js';
 import { materials } from '../world/Materials.js';
-import { Crowd, STATE } from '../crowd/Crowd.js';
+import { Crowd } from '../crowd/Crowd.js';
 import { scrollPickup, wait } from './common.js';
 
 const THEATER = { x: -40, z: -70 };
@@ -33,7 +33,7 @@ function height(x, z) {
 export default {
   id: 'efeso', act: 'Ato II — Atos dos Apóstolos', title: 'Éfeso, Ásia', ref: 'Atos 19 · 1 Coríntios 16:8', era: 'c. 55 d.C.',
   mapPos: [0.53, 0.36],
-  env: { fixedTime: false, time: 0.4, fog: 0.003, fogColor: 0xd8d0c0 },
+  env: { fixedTime: false, time: 0.4, fog: 0.003, fogColor: 0xd8d0c0, exposure: 1.3 },
   mood: { root: 164.81, scale: 'dorian', density: 0.55, wind: 0.2, crowd: 0.5, waves: 0.3 },
   spawn: { x: 135, z: 0, heading: -Math.PI / 2 },
 
@@ -105,9 +105,7 @@ export default {
       ctx.audio.setMood({ crowd: 1, scale: 'phrygian' });
     }
     function becomeHostile(n) {
-      const c = new THREE.Color(0xa82a1c);
-      for (let i = 0; i < n; i++) { crowd.kind[i] = 2; crowd.state[i] = STATE.PATROL; crowd.hoods.setColorAt(i, c); }
-      crowd.hoods.instanceColor.needsUpdate = true;
+      for (let i = 0; i < n; i++) crowd.setKind(i, 2);
     }
 
     world.interact({
@@ -169,7 +167,7 @@ export default {
         ]);
         ctx.complete('efe_tumulto');
         crowd.wander();
-        for (let i = 0; i < crowd.count; i++) crowd.kind[i] = 0;
+        for (let i = 0; i < crowd.count; i++) if (crowd.kind[i]) crowd.setKind(i, 0);
         ctx.audio.setMood({ crowd: 0.5, scale: 'dorian' });
         await ctx.say([{ s: 'Narrador', t: 'Depois de uma tempestade e de um naufrágio em Malta, Paulo chega a Roma pela Via Ápia…', r: 'At 27–28' }]);
         state.unlockRegion('roma');

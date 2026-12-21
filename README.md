@@ -6,6 +6,19 @@ dos Evangelhos, passando por Atos e pelas Epístolas, até as visões do Apocali
 
 ▶ **Jogar:** `https://andrejundiai.github.io/Biblia-3d/` (depois de ativar o Pages; veja abaixo)
 
+## Mundo aberto: a Terra de Israel
+
+O jogo começa num mapa contínuo do século I, sem telas de carregamento entre as cidades: Jerusalém com o Templo,
+Belém, Jericó, Sicar, Nazaré, Cafarnaum, Cesareia, o Mar da Galileia e o Mar Morto. Ande para onde quiser:
+
+- **Montar** jumento, cavalo ou camelo; assobiar chama a sua montaria.
+- **Trabalhar**: entregas com prazo, pesca, vinha, corrida de cavalos, limpar a estrada de salteadores.
+- **Ajudar**: ovelha perdida, bom samaritano, esmolas, Zaqueu em Jericó.
+- **Suspeita**: golpear, furtar ou atropelar diante de testemunhas chama soldados, patrulhas e cavaleiros.
+  Fuja da vista deles, ou faça restituição com Zaqueu. Preso, você perde parte dos denários.
+- **Descobrir**: rolos escondidos com parábolas, comércio, hospedaria, dia e noite, diário de coisas para tentar.
+- **História**: os marcos dourados abrem os capítulos abaixo; ao fim de cada um você volta ao mundo aberto.
+
 ## Capítulos
 
 | Ato | Região | Base bíblica | Mecânicas |
@@ -25,8 +38,9 @@ códice com mais de 50 entradas (lugares, pessoas, eventos, cultura, epístolas)
 mapa do Mediterrâneo para revisitar regiões, salvamento automático (localStorage),
 áudio procedural (lira, drone modal, shofar, vento, ondas, multidão) e controles touch.
 
-**Controles:** `WASD` mover · `Shift` correr · `Ctrl`/`C` agachar · arrastar o mouse gira a câmera · roda do mouse aproxima ·
-`E` interagir · `Espaço` avançar diálogo · `1–3` escolhas · `J` códice · `M` mapa · `Esc` pausa.
+**Controles:** `WASD` andar · mouse olhar · `Shift` correr · `Espaço` pular · clique/`Q` cajado · `C` agachar ·
+`F` montar · `H` assobiar · `E` interagir · `M` mapa · `J` códice · `X` desistir do trabalho · `Esc` pausa.
+No celular há botões na tela.
 
 As falas bíblicas são **paráfrases** com a referência ao lado, para consulta na sua Bíblia.
 Jesus é representado como uma presença luminosa, sem rosto detalhado.
@@ -64,6 +78,8 @@ js/
   vfx/         NT_ApocalypseVFX   partículas GPU, trilhas, feixes de luz
   audio/       MetaSounds-like    síntese procedural WebAudio
   player/      jogador, câmera orbital, barco
+  characters/  corpo humano articulado e animais, animados no vertex shader
+  sandbox/     mundo aberto: geografia, cidades, trabalhos, suspeita, HUD (valores em config.js)
   regions/     um módulo por região (build + objetivos + roteiro)
   ui/          mapa
 ```

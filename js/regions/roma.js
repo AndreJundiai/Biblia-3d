@@ -20,7 +20,8 @@ const SCATTERED = [
 ];
 
 function height(x, z) {
-  let h = (fbm(x * 0.01, z * 0.01, 3, 81) - 0.5) * 4 + 2;
+  // Nivela o Fórum junto à Via Sacra: o calçamento é plano e não pode cobrir os pés
+  let h = (fbm(x * 0.01, z * 0.01, 3, 81) - 0.5) * 4 * smoothstep(5, 16, Math.abs(z)) + 2;
   // Capitólio (oeste) e Palatino (sul)
   h += smoothstep(-110, -160, x) * 18;
   h += smoothstep(110, 150, z) * 14;
@@ -59,7 +60,7 @@ function romanTemple(world, x, z, { w = 14, d = 22, h = 10, rot = 0 } = {}) {
 export default {
   id: 'roma', act: 'Ato II — Atos e Epístolas', title: 'Roma', ref: 'Atos 28 · Romanos a Judas', era: 'c. 60–62 d.C.',
   mapPos: [0.33, 0.27],
-  env: { fixedTime: false, time: 0.62, fog: 0.0028, fogColor: 0xe0d2b8 },
+  env: { fixedTime: false, time: 0.62, fog: 0.0028, fogColor: 0xe0d2b8, exposure: 1.3 },
   mood: { root: 174.61, scale: 'lydian', density: 0.55, wind: 0.1, crowd: 0.6, waves: 0 },
   spawn: { x: 160, z: 0, heading: -Math.PI / 2 },
 
@@ -73,7 +74,7 @@ export default {
     via.material.map = materials().road.map.clone(); via.material.map.needsUpdate = true; via.material.map.repeat.set(50, 1);
     via.rotation.x = -Math.PI / 2;
     via.position.set(10, 0, 0);
-    via.position.y = 2.1;
+    via.position.y = 2.04;
     via.receiveShadow = true;
     world.add(via);
 

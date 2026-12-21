@@ -1,11 +1,13 @@
-// Controlador do jogador (a "Testemunha"): terceira pessoa, câmera orbital com colisão de
-// solo, degraus/rampas, bloqueio de desníveis, agachar (furtividade) e modo barco.
+// Controlador do jogador (a "Testemunha"): terceira pessoa com corrida, pulo, golpe de cajado,
+// montarias (jumento, cavalo, camelo), barco, furtividade e câmera que desvia de paredes.
 import * as THREE from 'three';
-import { figure } from '../world/Builders.js';
+import { makeFigure, POSE, HAND, COVER } from '../characters/Humanoid.js';
 import { clamp } from '../core/Noise.js';
 
 const STEP = 0.75;     // desnível máximo escalável por passo
 const RADIUS = 0.4;
+const STRIKE = 0.55;
+const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
 
 export class Player {
   constructor(scene, camera, input) {
@@ -16,43 +18,56 @@ export class Player {
     this.vel = new THREE.Vector3();
     this.heading = 0;
     this.yaw = Math.PI;
-    this.pitch = 0.35;
-    this.dist = 7;
+    this.pitch = 0.3;
+    this.dist = 6;
     this.vy = 0;
+    this.air = false;
     this.boat = null;
     this.boatSpeed = 0;
+    this.mount = null;
     this.frozen = false;
-    this.walkPhase = 0;
+    this.phase = 0;
+    this.amp = 0;
+    this.strikeT = 0;
+    this.stun = 0;
+    this.fall = 0;
+    this.knock = new THREE.Vector3();
     this.shake = 0;
     this.speedMul = 1;
+    this.onStrike = null;     // chamado no instante em que o cajado acerta
+    this.onStep = null;
+    this.lookIdle = 0;
 
-    // A Testemunha: rosto jovem, sem barba, pele morena clara
-    this.model = figure({ robe: 0x8a6a48, skin: 0xc4906a, hood: 0x5d6b8a, face: 'youth' });
-    // Cajado de viajante
-    const staff = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.03, 1.9, 6), new THREE.MeshStandardMaterial({ color: 0x5a3f28, roughness: 0.9 }));
-    staff.position.set(0.38, 0.95, 0.1);
-    staff.castShadow = true;
-    this.model.add(staff);
+    // A Testemunha: rosto jovem, sem barba, pele morena clara, túnica curta e cajado de viajante
+    this.model = makeFigure({ robe: 0x8a6a48, skin: 0xc4906a, hood: 0x5d6b8a, face: 'youth', cover: COVER.NONE, mantle: 1, hand: HAND.STAFF });
+    this.anim = this.model.userData.human;
+    this.anim.auto = false;
+    this.model.rotation.order = 'YXZ';
     scene.add(this.model);
     this.camTarget = new THREE.Vector3();
     this.camPos = new THREE.Vector3();
+    this._d = new THREE.Vector3(); this._t = new THREE.Vector3();
   }
 
   spawn(world, x, z, heading = 0) {
     this.world = world;
     this.boat = null;
+    this.mount = null;
+    this.stun = 0; this.fall = 0; this.vy = 0; this.air = false; this.strikeT = 0;
+    this.vel.set(0, 0, 0); this.knock.set(0, 0, 0);
     this.pos.set(x, world.heightAt(x, z), z);
     this.heading = heading;
     this.yaw = heading + Math.PI;
+    this.dist = 6;
     this.model.visible = true;
-    this.snapCamera();
-  }
-
-  snapCamera() {
+    this.animate(0);
     this.updateCamera(1, true);
   }
 
+  snapCamera() { this.updateCamera(1, true); }
+
   enterBoat(boatObj) {
+    this.dismount();
     this.boat = boatObj;
     this.boatSpeed = 0;
     this.pos.copy(boatObj.position);
@@ -63,69 +78,177 @@ export class Player {
   exitBoat(x, z) {
     this.boat = null;
     this.pos.set(x, this.world.heightAt(x, z), z);
-    this.dist = 7;
+    this.dist = 6;
+  }
+
+  ride(animal) {
+    this.mount = animal;
+    animal.graze = 0;
+    this.pos.copy(animal.pos);
+    this.heading = animal.heading;
+    this.dist = Math.max(this.dist, 7.5);
+    this.vel.set(0, 0, 0); this.air = false; this.vy = 0;
+  }
+
+  dismount() {
+    const a = this.mount;
+    if (!a) return;
+    this.mount = null;
+    a.speed = 0;
+    // Desce pelo lado livre
+    for (const s of [1, -1, 0]) {
+      const x = a.pos.x + Math.cos(a.heading) * 1.2 * s, z = a.pos.z - Math.sin(a.heading) * 1.2 * s;
+      const [rx, rz] = this.world.resolve(x, z, RADIUS);
+      if (Math.hypot(rx - x, rz - z) < 0.1 && !this.world.groundAt(x, z).deep) { this.pos.set(x, this.world.heightAt(x, z), z); break; }
+    }
+    this.dist = 6;
+  }
+
+  attack() {
+    if (this.strikeT > 0 || this.stun > 0 || this.boat || this.mount || this.frozen) return false;
+    this.strikeT = STRIKE; this.struck = false;
+    return true;
+  }
+
+  // Leva um empurrão; com force alta, cai no chão
+  hurt(dir, force = 3) {
+    this.knock.set(Math.sin(dir) * force, 0, Math.cos(dir) * force);
+    this.shake = Math.max(this.shake, 0.35);
+    if (force > 5) { this.dismount(); this.stun = 1.6; }
   }
 
   update(dt, t) {
     const inp = this.input;
-    // Câmera orbital
-    this.yaw -= inp.mouseDX * 0.005;
-    this.pitch = clamp(this.pitch + inp.mouseDY * 0.004, -0.15, 1.2);
+    const moved = Math.abs(inp.mouseDX) + Math.abs(inp.mouseDY) > 0;
+    const sens = this.world?.lookSensitivity ?? 1;
+    this.yaw -= inp.mouseDX * 0.0032 * sens;
+    this.pitch = clamp(this.pitch + inp.mouseDY * 0.0026 * sens, -0.35, 1.2);
     this.dist = clamp(this.dist + inp.wheel * 0.8, 3, this.boat ? 24 : 16);
+    this.lookIdle = moved ? 0 : this.lookIdle + dt;
+    this.stun = Math.max(0, this.stun - dt);
 
     if (this.boat) this.updateBoat(dt, t);
-    else if (!this.frozen) this.updateWalk(dt, t);
-    else this.model.position.copy(this.pos);
+    else if (this.mount) this.updateRide(dt);
+    else if (!this.frozen) this.updateWalk(dt);
+    else { this.vel.set(0, 0, 0); this.moving = false; }
 
+    if (this.strikeT > 0) {
+      this.strikeT -= dt;
+      if (!this.struck && this.strikeT < STRIKE * 0.5) { this.struck = true; this.onStrike?.(); }
+    }
+    if (!this.boat) this.animate(dt);
     this.updateCamera(dt, false, t);
   }
 
-  updateWalk(dt, t) {
-    const inp = this.input, w = this.world;
-    const mv = inp.moveVector();
-    const crouch = inp.crouching();
-    const run = inp.running() && !crouch;
-    const speed = (crouch ? 1.6 : run ? 6.2 : 3.2) * this.speedMul;
-    // Direção relativa à câmera
-    const fx = -Math.sin(this.yaw), fz = -Math.cos(this.yaw);
-    const rx = -fz, rz = fx;
-    let dx = (fx * mv.y + rx * mv.x) * speed, dz = (fz * mv.y + rz * mv.x) * speed;
-    this.vel.x += (dx - this.vel.x) * Math.min(1, dt * 10);
-    this.vel.z += (dz - this.vel.z) * Math.min(1, dt * 10);
-
-    const curH = this.pos.y;
-    let nx = this.pos.x + this.vel.x * dt, nz = this.pos.z + this.vel.z * dt;
-    [nx, nz] = w.resolve(nx, nz, RADIUS);
+  // Move com colisão e bloqueio de degraus/água; devolve o solo
+  slide(nx, nz, radius) {
+    const w = this.world, y = this.pos.y, lim = this.air ? 0.45 : STEP;
+    [nx, nz] = w.resolve(nx, nz, radius);
     let g = w.groundAt(nx, nz);
-    // Bloqueia desníveis altos (borda de plataformas) e água profunda
-    if (g.h - curH > STEP || g.deep) {
-      // Tenta deslizar em cada eixo
+    const bad = q => q.h - y > lim || q.deep;
+    if (bad(g)) {
       const gx = w.groundAt(nx, this.pos.z), gz = w.groundAt(this.pos.x, nz);
-      if (!(gx.h - curH > STEP || gx.deep)) { nz = this.pos.z; g = gx; }
-      else if (!(gz.h - curH > STEP || gz.deep)) { nx = this.pos.x; g = gz; }
-      else { nx = this.pos.x; nz = this.pos.z; g = w.groundAt(nx, nz); }
+      if (!bad(gx)) { nz = this.pos.z; g = gx; }
+      else if (!bad(gz)) { nx = this.pos.x; g = gz; }
+      else { nx = this.pos.x; nz = this.pos.z; g = w.groundAt(nx, nz); this.blockedNow = true; }
     }
     this.pos.x = nx; this.pos.z = nz;
-    // Gravidade simples para descer de bordas
-    if (g.h < this.pos.y - 0.05) {
-      this.vy -= 22 * dt;
-      this.pos.y = Math.max(g.h, this.pos.y + this.vy * dt);
+    return g;
+  }
+
+  gravity(g, dt, jump) {
+    if (jump && !this.air) { this.vy = jump; this.air = true; }
+    if (this.air || g.h < this.pos.y - 0.35) {
+      this.air = true;
+      this.vy -= 20 * dt;
+      this.pos.y += this.vy * dt;
+      if (this.pos.y <= g.h) { this.pos.y = g.h; if (this.vy < -9) this.shake = Math.max(this.shake, 0.15); this.vy = 0; this.air = false; }
     } else { this.vy = 0; this.pos.y += (g.h - this.pos.y) * Math.min(1, dt * 18); }
+  }
+
+  updateWalk(dt) {
+    const inp = this.input;
+    const mv = this.stun > 0 ? { x: 0, y: 0 } : inp.moveVector();
+    const crouch = inp.crouching();
+    const run = inp.running() && !crouch;
+    const slow = this.strikeT > 0 ? 0.45 : 1;
+    const speed = (crouch ? 1.6 : run ? 6.4 : 3) * this.speedMul * slow;
+    // Direção relativa à câmera
+    const fx = -Math.sin(this.yaw), fz = -Math.cos(this.yaw), rx = -fz, rz = fx;
+    const dx = (fx * mv.y + rx * mv.x) * speed, dz = (fz * mv.y + rz * mv.x) * speed;
+    const acc = Math.min(1, dt * (this.air ? 2.5 : 10));
+    this.vel.x += (dx - this.vel.x) * acc;
+    this.vel.z += (dz - this.vel.z) * acc;
+    this.knock.multiplyScalar(Math.exp(-dt * 5));
+    const g = this.slide(this.pos.x + (this.vel.x + this.knock.x) * dt, this.pos.z + (this.vel.z + this.knock.z) * dt, RADIUS);
+    this.gravity(g, dt, inp.hit(' ') && this.stun <= 0 && !crouch ? 6.6 : 0);
 
     const hv = Math.hypot(this.vel.x, this.vel.z);
-    if (hv > 0.2) {
-      const target = Math.atan2(this.vel.x, this.vel.z);
-      let diff = target - this.heading;
-      diff = Math.atan2(Math.sin(diff), Math.cos(diff));
-      this.heading += diff * Math.min(1, dt * 12);
-    }
-    this.walkPhase += hv * dt * 2.2;
-    const bob = Math.abs(Math.sin(this.walkPhase * Math.PI)) * 0.06 * Math.min(1, hv / 3);
-    this.model.position.set(this.pos.x, this.pos.y + bob, this.pos.z);
-    this.model.rotation.set(Math.min(0.12, hv * 0.015), this.heading, Math.sin(this.walkPhase * Math.PI) * 0.03);
-    this.model.scale.set(1, crouch ? 0.72 : 1, 1);
+    if (this.strikeT > 0 && mv.x === 0 && mv.y === 0) this.heading += wrap(this.yaw + Math.PI - this.heading) * Math.min(1, dt * 14);
+    else if (hv > 0.2) this.heading += wrap(Math.atan2(this.vel.x, this.vel.z) - this.heading) * Math.min(1, dt * 12);
     this.crouching = crouch;
     this.moving = hv > 0.3;
+    this.speedNow = hv;
+  }
+
+  // Montaria: acelera, freia e vira com peso; o rumo segue a câmera/joystick
+  updateRide(dt) {
+    const inp = this.input, a = this.mount, sp = a.spec;
+    const mv = this.frozen ? { x: 0, y: 0 } : inp.moveVector();
+    const top = inp.running() ? sp.max : sp.trot * 1.25;
+    const len = Math.hypot(mv.x, mv.y);
+    let target = 0, turn = 0;
+    if (len > 0.1) {
+      const want = this.yaw + Math.PI - Math.atan2(mv.x, mv.y);
+      const diff = wrap(want - this.heading);
+      if (mv.y < -0.5 && a.speed < 1 && Math.abs(mv.x) < 0.3) target = -1.6;                // recua
+      else if (mv.y < -0.5 && Math.abs(mv.x) < 0.3) target = 0;
+      else { turn = diff; target = top * len * (Math.abs(diff) > 1.6 ? 0.35 : 1 - 0.35 * Math.abs(diff) / 1.6); }
+    }
+    const rate = (2.6 - 1.2 * Math.min(1, a.speed / sp.max)) * (a.speed < 0.5 ? 0.9 : 1);
+    this.heading += clamp(turn, -rate * dt, rate * dt);
+    a.speed += clamp(target - a.speed, -(target < a.speed ? 9 : 0) * dt, sp.max * 0.55 * dt);
+    this.pos.y = a.pos.y; this.blockedNow = false;
+    const px = this.pos.x, pz = this.pos.z;
+    const g = this.slide(px + Math.sin(this.heading) * a.speed * dt, pz + Math.cos(this.heading) * a.speed * dt, 0.6);
+    const real = Math.hypot(this.pos.x - px, this.pos.z - pz) / Math.max(dt, 1e-4);
+    if (a.speed > 3 && real < a.speed * 0.35) { if (a.speed > 7) this.shake = 0.25; a.speed *= 0.4; }
+    this.gravity(g, dt, inp.hit(' ') && a.speed > 2 && a.species !== 'camelo' ? 6 : 0);
+    a.pos.copy(this.pos); a.heading = this.heading;
+    const beat = Math.sin(a.phase * 2); a.place(dt);
+    if (a.speed > 0.8 && !this.air && beat * Math.sin(a.phase * 2) < 0) this.onHoof?.(a.speed > 6);
+    // A câmera se alinha sozinha atrás da montaria quando o jogador não mexe no olhar
+    if (this.lookIdle > 1.2 && a.speed > 2 && mv.y > 0.3) this.yaw += wrap(this.heading + Math.PI - this.yaw) * Math.min(1, dt * 1.1) * (Math.abs(mv.x) > 0.3 ? 0.4 : 1);
+    this.vel.set(Math.sin(this.heading) * a.speed, 0, Math.cos(this.heading) * a.speed);
+    this.moving = a.speed > 0.3; this.speedNow = Math.abs(a.speed); this.crouching = false;
+  }
+
+  animate(dt) {
+    const m = this.model, h = this.anim, a = this.mount;
+    if (a) {
+      const bob = Math.abs(Math.sin(a.phase)) * 0.05 * Math.min(1, a.speed / 1.6);
+      m.position.copy(a.pos); m.position.y += a.spec.seat - 0.84 + bob;
+      m.position.x -= Math.sin(a.heading) * 0.06; m.position.z -= Math.cos(a.heading) * 0.06;
+      m.rotation.set(-a.tilt * 0.4 + Math.min(0.22, a.speed * 0.016), a.heading, 0);
+      m.scale.setScalar(1);
+      h.pose = this.strikeT > 0 ? POSE.STRIKE : POSE.RIDE; h.amp = 0; h.phase = a.phase;
+      if (h.pose === POSE.STRIKE) h.pose = POSE.RIDE;
+      h.k = 0;
+      return;
+    }
+    const v = this.moving ? this.speedNow : 0;
+    this.amp += (Math.min(1.15, v / (this.crouching ? 1.8 : 3.4)) - this.amp) * Math.min(1, dt * 10);
+    if (this.air) this.amp += (0.9 - this.amp) * Math.min(1, dt * 8);
+    const before = Math.sin(this.phase);
+    this.phase += dt * (this.air ? 1 : (3.4 + v * 1.35) * Math.min(1, v));
+    if (v > 0.5 && !this.air && before * Math.sin(this.phase) < 0) this.onStep?.(v);
+    this.fall += ((this.stun > 0.4 ? 1 : 0) - this.fall) * Math.min(1, dt * 8);
+    m.position.copy(this.pos); m.position.y += this.fall * 0.18;
+    m.rotation.set(-this.fall * 1.5 + Math.min(0.16, v * 0.02) * (1 - this.fall) + (this.crouching ? 0.28 : 0), this.heading, 0);
+    m.scale.set(1, this.crouching ? 0.82 : 1, 1);
+    h.phase = this.phase; h.amp = this.amp;
+    h.pose = this.strikeT > 0 ? POSE.STRIKE : (this.pose ?? POSE.NORMAL);
+    h.k = this.strikeT > 0 ? 1 - this.strikeT / STRIKE : 0;
   }
 
   updateBoat(dt, t) {
@@ -151,35 +274,48 @@ export class Player {
     this.model.position.set(nx - fx * 2.2, y + 0.25, nz - fz * 2.2);
     this.model.rotation.set(0, this.heading, 0);
     this.model.scale.set(1, 1, 1);
+    this.anim.pose = POSE.NORMAL; this.anim.amp = 0; this.anim.k = 0;
+    this.speedNow = Math.abs(this.boatSpeed);
     if (b.userData.sail) b.userData.sail.scale.x = 1 + Math.sin(t * 3) * 0.05;
   }
 
-  updateCamera(dt, snap = false, t = 0) {
-    const look = this.camTarget;
-    const desiredTarget = new THREE.Vector3(this.pos.x, this.pos.y + (this.boat ? 2 : 1.6), this.pos.z);
-    const cp = Math.cos(this.pitch), sp = Math.sin(this.pitch);
-    const desired = new THREE.Vector3(
-      desiredTarget.x + Math.sin(this.yaw) * cp * this.dist,
-      desiredTarget.y + sp * this.dist,
-      desiredTarget.z + Math.cos(this.yaw) * cp * this.dist,
-    );
-    if (this.world) {
-      const gh = this.world.heightAt(desired.x, desired.z);
-      if (desired.y < gh + 0.6) desired.y = gh + 0.6;
-      if (this.world.water && desired.y < this.world.water.level + 0.8) desired.y = this.world.water.level + 0.8;
+  updateCamera(dt, snap = false) {
+    const look = this.camTarget, w = this.world, want = this._t, dir = this._d;
+    const eye = this.boat ? 2 : this.mount ? this.mount.spec.seat + 0.85 : this.crouching ? 1.25 : 1.6;
+    want.set(this.pos.x, this.pos.y + eye, this.pos.z);
+    // Personagem levemente à esquerda do centro, para enxergar o caminho
+    if (!this.boat) { want.x += Math.cos(this.yaw) * 0.35; want.z -= Math.sin(this.yaw) * 0.35; }
+    if (snap) look.copy(want); else look.lerp(want, Math.min(1, dt * 14));
+    const cp = Math.cos(this.pitch);
+    dir.set(Math.sin(this.yaw) * cp, Math.sin(this.pitch), Math.cos(this.yaw) * cp);
+    let d = this.dist;
+    if (w) {
+      d = w.clearance(look.x, look.y, look.z, dir.x, dir.y, dir.z, d);
+      // Encurta diante de encostas
+      for (let k = 1; k <= 6; k++) {
+        const s = d * k / 6, gy = w.heightAt(look.x + dir.x * s, look.z + dir.z * s) + 0.35;
+        if (look.y + dir.y * s < gy && look.y + dir.y * s < gy - 1.2) { d = Math.max(1.2, d * (k - 1) / 6); break; }
+      }
     }
-    if (snap) { look.copy(desiredTarget); this.camPos.copy(desired); }
-    else {
-      look.lerp(desiredTarget, Math.min(1, dt * 10));
-      this.camPos.lerp(desired, Math.min(1, dt * 8));
+    // Aproxima rápido (obstáculo), afasta devagar
+    this.camD = snap ? d : (this.camD ?? d) + (d - (this.camD ?? d)) * Math.min(1, dt * (d < this.camD ? 20 : 4));
+    const c = this.camera.position;
+    c.copy(look).addScaledVector(dir, this.camD);
+    if (w) {
+      const gh = w.heightAt(c.x, c.z) + 0.45;
+      if (c.y < gh) c.y = gh;
+      if (w.water && c.y < w.water.level + 0.6) c.y = w.water.level + 0.6;
     }
-    this.camera.position.copy(this.camPos);
+    this.camPos.copy(c);
     if (this.shake > 0) {
       this.shake = Math.max(0, this.shake - dt);
-      const s = Math.min(1, this.shake) * 0.35;
-      this.camera.position.x += (Math.random() - 0.5) * s;
-      this.camera.position.y += (Math.random() - 0.5) * s;
+      const s = Math.min(1, this.shake) * 0.3;
+      c.x += (Math.random() - 0.5) * s;
+      c.y += (Math.random() - 0.5) * s;
     }
+    // Leve abertura de campo em alta velocidade
+    const fov = 60 + (this.mount ? Math.min(12, Math.max(0, this.mount.speed - 5) * 1.5) : 0);
+    if (Math.abs(this.camera.fov - fov) > 0.05) { this.camera.fov += (fov - this.camera.fov) * Math.min(1, dt * 3); this.camera.updateProjectionMatrix(); }
     this.camera.lookAt(look);
   }
 }

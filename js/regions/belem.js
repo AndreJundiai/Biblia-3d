@@ -22,7 +22,7 @@ function height(x, z) {
 export default {
   id: 'belem', act: 'Ato I — Os Evangelhos', title: 'Belém de Judá', ref: 'Mateus 2 · Lucas 2', era: 'c. 6–4 a.C.',
   mapPos: [0.735, 0.57],
-  env: { fixedTime: true, time: 0.04, fog: 0.006, fogColor: 0x1a2030 },
+  env: { fixedTime: true, time: 0.04, fog: 0.006, fogColor: 0x1a2030, exposure: 1.9 },
   mood: { root: 130.81, scale: 'dorian', density: 0.35, wind: 0.25, crowd: 0, waves: 0 },
   spawn: { x: 5, z: 60, heading: Math.PI },
 

@@ -27,7 +27,7 @@ function height(x, z) {
 export default {
   id: 'galileia', act: 'Ato I — Os Evangelhos', title: 'Cafarnaum, Mar da Galileia', ref: 'Mateus 4–8 · Marcos 4 · Lucas 5', era: 'c. 28–30 d.C.',
   mapPos: [0.745, 0.46],
-  env: { fixedTime: false, time: 0.32, fog: 0.0035, fogColor: 0xcfd8d8 },
+  env: { fixedTime: false, time: 0.32, fog: 0.0035, fogColor: 0xcfd8d8, exposure: 1.35 },
   mood: { root: 146.83, scale: 'dorian', density: 0.6, wind: 0.2, crowd: 0.4, waves: 0.6 },
   spawn: { x: -14, z: 8, heading: Math.PI / 2 },
 

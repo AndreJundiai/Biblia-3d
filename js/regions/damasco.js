@@ -23,7 +23,7 @@ function height(x, z) {
 export default {
   id: 'damasco', act: 'Ato II — Atos dos Apóstolos', title: 'A estrada para Damasco', ref: 'Atos 9:1-19', era: 'c. 34–36 d.C.',
   mapPos: [0.775, 0.43],
-  env: { fixedTime: true, time: 0.47, fog: 0.0028, fogColor: 0xe8d4a8 },
+  env: { fixedTime: true, time: 0.47, fog: 0.0028, fogColor: 0xe8d4a8, exposure: 1.15 },
   mood: { root: 155.56, scale: 'phrygian', density: 0.4, wind: 0.5, crowd: 0, waves: 0 },
   spawn: { x: -150, z: 3, heading: Math.PI / 2 },
 

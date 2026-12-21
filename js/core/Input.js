@@ -1,12 +1,16 @@
-// Entrada unificada: teclado, mouse (órbita de câmera) e touch (joystick virtual).
+// Entrada unificada: teclado, mouse (olhar livre com trava de ponteiro, ou arrastar) e touch.
 export class Input {
   constructor(canvas) {
+    this.canvas = canvas;
     this.keys = new Set();
     this.pressed = new Set();      // teclas apertadas neste frame
     this.mouseDX = 0;
     this.mouseDY = 0;
     this.wheel = 0;
     this.dragging = false;
+    this.locked = false;
+    this.lockable = 'requestPointerLock' in canvas; // vira false se o navegador/moldura recusar
+    this.lastLook = 0;
     this.joy = { x: 0, y: 0, active: false };
     this.touchRun = false;
     this.enabled = true;
@@ -16,30 +20,45 @@ export class Input {
       const k = e.key.toLowerCase();
       this.keys.add(k);
       this.pressed.add(k);
-      if ([' ', 'arrowup', 'arrowdown', 'tab'].includes(k)) e.preventDefault();
+      if ([' ', 'arrowup', 'arrowdown', 'tab'].includes(k) && e.target?.tagName !== 'BUTTON') e.preventDefault();
     });
     window.addEventListener('keyup', e => this.keys.delete(e.key.toLowerCase()));
     window.addEventListener('blur', () => this.keys.clear());
 
     canvas.addEventListener('pointerdown', e => {
-      if (e.pointerType === 'touch') return;
+      if (e.pointerType === 'touch' || !this.enabled) return;
+      if (e.button === 0 && (this.locked || !this.lockable)) this.pressed.add('attack');
+      if (this.locked) return;
       this.dragging = true;
-      canvas.setPointerCapture(e.pointerId);
+      if (this.lockable) this.lock();
+      else canvas.setPointerCapture(e.pointerId);
     });
-    canvas.addEventListener('pointerup', e => {
-      this.dragging = false;
-      if (canvas.hasPointerCapture(e.pointerId)) canvas.releasePointerCapture(e.pointerId);
-    });
-    canvas.addEventListener('pointermove', e => {
+    window.addEventListener('pointerup', () => { this.dragging = false; });
+    window.addEventListener('pointermove', e => {
       if (e.pointerType === 'touch') return;
-      if (this.dragging) { this.mouseDX += e.movementX; this.mouseDY += e.movementY; }
+      // Saltos absurdos acontecem em alguns navegadores ao travar o ponteiro
+      if ((this.locked || this.dragging) && Math.abs(e.movementX) < 300 && Math.abs(e.movementY) < 300) { this.mouseDX += e.movementX; this.mouseDY += e.movementY; }
     });
+    document.addEventListener('pointerlockchange', () => {
+      const was = this.locked;
+      this.locked = document.pointerLockElement === canvas;
+      if (was && !this.locked && !this.releasing) this.onUnlock?.();
+      this.releasing = false;
+    });
+    document.addEventListener('pointerlockerror', () => { this.lockable = false; });
     canvas.addEventListener('wheel', e => { this.wheel += Math.sign(e.deltaY); }, { passive: true });
     canvas.addEventListener('contextmenu', e => e.preventDefault());
 
-    this.isTouch = matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
+    this.isTouch = matchMedia('(pointer: coarse)').matches;
     this.setupTouch(canvas);
   }
+
+  // Só pode ser chamada a partir de um clique
+  lock() {
+    if (!this.lockable || this.isTouch) return;
+    try { this.canvas.requestPointerLock()?.catch?.(() => { this.lockable = false; }); } catch { this.lockable = false; }
+  }
+  release() { if (this.locked) { this.releasing = true; document.exitPointerLock(); } }
 
   setupTouch(canvas) {
     const joy = document.getElementById('joystick');
@@ -57,8 +76,8 @@ export class Input {
           this.joy.x = dx; this.joy.y = dy;
           stick.style.transform = `translate(${dx * 40}px, ${dy * 40}px)`;
         } else if (t.identifier === camId) {
-          this.mouseDX += (t.clientX - lastX) * 1.5;
-          this.mouseDY += (t.clientY - lastY) * 1.5;
+          this.mouseDX += (t.clientX - lastX) * 1.8;
+          this.mouseDY += (t.clientY - lastY) * 1.8;
           lastX = t.clientX; lastY = t.clientY;
         }
       }
@@ -75,9 +94,14 @@ export class Input {
       const t = e.changedTouches[0];
       if (camId === null) { camId = t.identifier; lastX = t.clientX; lastY = t.clientY; }
     }, { passive: true });
-    document.getElementById('touch-interact').addEventListener('touchstart', e => { this.pressed.add('e'); e.preventDefault(); }, { passive: false });
+    // Botões: cada um simula uma tecla
+    for (const b of document.querySelectorAll('#touch [data-key]')) {
+      b.addEventListener('touchstart', e => { this.pressed.add(b.dataset.key); this.keys.add(b.dataset.key); e.preventDefault(); }, { passive: false });
+      b.addEventListener('touchend', () => this.keys.delete(b.dataset.key));
+      b.addEventListener('touchcancel', () => this.keys.delete(b.dataset.key));
+    }
     const run = document.getElementById('touch-run');
-    run.addEventListener('touchstart', e => { this.touchRun = !this.touchRun; run.style.borderColor = this.touchRun ? '#e8c77a' : ''; e.preventDefault(); }, { passive: false });
+    run.addEventListener('touchstart', e => { this.touchRun = !this.touchRun; run.classList.toggle('on', this.touchRun); e.preventDefault(); }, { passive: false });
   }
 
   down(k) { return this.enabled && this.keys.has(k); }
