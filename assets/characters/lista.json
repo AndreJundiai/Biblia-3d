@@ -1,0 +1,42 @@
+{
+ "jovem": {
+  "altura": 0.955,
+  "mulher": false
+ },
+ "homem_a": {
+  "altura": 0.965,
+  "mulher": false
+ },
+ "homem_b": {
+  "altura": 0.975,
+  "mulher": false
+ },
+ "homem_c": {
+  "altura": 0.955,
+  "mulher": false
+ },
+ "homem_d": {
+  "altura": 0.94,
+  "mulher": false
+ },
+ "anciao": {
+  "altura": 0.93,
+  "mulher": false
+ },
+ "mulher_a": {
+  "altura": 0.985,
+  "mulher": true
+ },
+ "mulher_b": {
+  "altura": 1.0,
+  "mulher": true
+ },
+ "mulher_c": {
+  "altura": 0.955,
+  "mulher": true
+ },
+ "soldado": {
+  "altura": 0.98,
+  "mulher": false
+ }
+}

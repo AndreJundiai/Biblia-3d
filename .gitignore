@@ -1,3 +1,7 @@
 node_modules/
 _site/
 .DS_Store
+blender/_bruto/
+blender/scripts/__pycache__/
+tools/**/__pycache__/
+*.blend1

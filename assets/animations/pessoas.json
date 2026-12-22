@@ -1,0 +1,189 @@
+{
+ "walk": {
+  "dur": 1.067,
+  "ciclo": true,
+  "v": 1.35
+ },
+ "walk_old": {
+  "dur": 1.233,
+  "ciclo": true,
+  "v": 0.85
+ },
+ "walk_woman": {
+  "dur": 1.033,
+  "ciclo": true,
+  "v": 1.2
+ },
+ "walk_back": {
+  "dur": 1.067,
+  "ciclo": true,
+  "v": 0.95
+ },
+ "run": {
+  "dur": 0.7,
+  "ciclo": true,
+  "v": 3.6
+ },
+ "sprint": {
+  "dur": 0.567,
+  "ciclo": true,
+  "v": 6.2
+ },
+ "flee": {
+  "dur": 0.6,
+  "ciclo": true,
+  "v": 5.0
+ },
+ "crouch_walk": {
+  "dur": 1.067,
+  "ciclo": true,
+  "v": 1.1
+ },
+ "turn_left": {
+  "dur": 0.8,
+  "ciclo": true,
+  "giro": 90
+ },
+ "turn_right": {
+  "dur": 0.8,
+  "ciclo": true,
+  "giro": -90
+ },
+ "idle": {
+  "dur": 5.0,
+  "ciclo": true
+ },
+ "idle_hip": {
+  "dur": 6.0,
+  "ciclo": true
+ },
+ "idle_arms": {
+  "dur": 5.6,
+  "ciclo": true
+ },
+ "look": {
+  "dur": 4.6,
+  "ciclo": true
+ },
+ "talk": {
+  "dur": 4.0,
+  "ciclo": true
+ },
+ "talk2": {
+  "dur": 4.8,
+  "ciclo": true
+ },
+ "point": {
+  "dur": 2.2,
+  "ciclo": false
+ },
+ "read": {
+  "dur": 5.0,
+  "ciclo": true
+ },
+ "praise": {
+  "dur": 1.8,
+  "ciclo": true
+ },
+ "wave": {
+  "dur": 2.0,
+  "ciclo": false
+ },
+ "jump": {
+  "dur": 0.433,
+  "ciclo": false
+ },
+ "fall": {
+  "dur": 0.8,
+  "ciclo": true
+ },
+ "land": {
+  "dur": 0.467,
+  "ciclo": false
+ },
+ "sit": {
+  "dur": 4.5,
+  "ciclo": true,
+  "assento": 0.47
+ },
+ "sit_down": {
+  "dur": 1.0,
+  "ciclo": false
+ },
+ "sit_ground": {
+  "dur": 4.6,
+  "ciclo": true
+ },
+ "pray": {
+  "dur": 5.0,
+  "ciclo": true
+ },
+ "kneel_down": {
+  "dur": 1.1,
+  "ciclo": false
+ },
+ "knockdown": {
+  "dur": 0.733,
+  "ciclo": false
+ },
+ "lie": {
+  "dur": 3.0,
+  "ciclo": true
+ },
+ "getup": {
+  "dur": 1.5,
+  "ciclo": false
+ },
+ "hit": {
+  "dur": 0.5,
+  "ciclo": false
+ },
+ "startle": {
+  "dur": 1.0,
+  "ciclo": false
+ },
+ "strike": {
+  "dur": 0.533,
+  "ciclo": false
+ },
+ "ride": {
+  "dur": 1.2,
+  "ciclo": true,
+  "assento": 1.0
+ },
+ "gallop": {
+  "dur": 0.533,
+  "ciclo": true,
+  "assento": 1.0
+ },
+ "mount": {
+  "dur": 0.9,
+  "ciclo": false
+ },
+ "dismount": {
+  "dur": 0.8,
+  "ciclo": false
+ },
+ "drive": {
+  "dur": 1.4,
+  "ciclo": true,
+  "assento": 0.45
+ },
+ "drive_stand": {
+  "dur": 1.0,
+  "ciclo": true
+ },
+ "row": {
+  "dur": 2.0,
+  "ciclo": true
+ },
+ "carry": {
+  "dur": 1.067,
+  "ciclo": true,
+  "v": 1.15
+ },
+ "work": {
+  "dur": 1.6,
+  "ciclo": true
+ }
+}
