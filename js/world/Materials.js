@@ -5,6 +5,67 @@ import * as THREE from 'three';
 let _tex = null;
 let _mats = null;
 
+// ------------------------------------------------------------------ Texturas PBR do Blender (assets/textures)
+// Cor, relevo e oclusão/rugosidade. Entram quando terminam de carregar; até lá (ou sem elas) valem as de canvas.
+const TEX = new URL('../../assets/textures/', import.meta.url).href;
+const loaded = {};
+export const pbrReady = { n: 0, total: 0 };
+export const wet = { value: 0 };       // chuva: escurece e alisa o que está ao ar livre
+export let anisotropy = { value: 4 };
+function load(name, kind) {
+  return loaded[name + kind] ||= new Promise(ok => {
+    pbrReady.total++;
+    new THREE.TextureLoader().load(`${TEX}${name}_${kind}.webp`, t => {
+      t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = anisotropy.value; t.flipY = true;
+      if (kind === 'cor') t.colorSpace = THREE.SRGBColorSpace;
+      pbrReady.n++; ok(t);
+    }, undefined, () => ok(null));
+  });
+}
+// glb: UV de arquivo glTF (V para baixo); as texturas repetem, então basta espelhar o relevo
+export function pbr(m, name, { normal = 1, color, outdoor = true } = {}) {
+  Promise.all(['cor', 'nrm', 'orm'].map(k => load(name, k))).then(([c, n, o]) => {
+    if (!c) return;
+    m.map = c; if (color !== undefined) m.color.set(color);
+    if (n && anisotropy.value > 1) { m.normalMap = n; m.normalScale.set(normal, normal); }
+    if (o && anisotropy.value > 1) { m.roughnessMap = o; m.roughness = 1; m.aoMap = o; m.aoMapIntensity = 0.9; }
+    m.needsUpdate = true;
+  });
+  if (outdoor) soak(m);
+  return m;
+}
+// Faz o material responder à chuva
+export function soak(m) {
+  if (m.userData.soak) return m; m.userData.soak = true;
+  const prev = m.onBeforeCompile;
+  m.onBeforeCompile = (sh, r) => {
+    prev?.call(m, sh, r); sh.uniforms.uWetG = wet;
+    sh.fragmentShader = sh.fragmentShader.replace('void main() {', 'uniform float uWetG;\nvoid main() {')
+      .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, roughnessFactor * .42, uWetG); diffuseColor.rgb *= 1. - .34 * uWetG;');
+  };
+  const key = m.customProgramCacheKey?.bind(m); m.customProgramCacheKey = () => 'chuva' + (prev ? prev.toString().length : '') + (key ? '' : '');
+  return m;
+}
+
+// Materiais dos modelos do Blender, pelo nome que têm no arquivo
+const named = {};
+export function modelMaterial(name, variant = '') {
+  return named[name + variant] ||= (() => {
+    const S = o => new THREE.MeshStandardMaterial(o), W = c => pbr(S({ map: textures().wood, color: c, roughness: 0.8 }), 'madeira', { color: c });
+    const make = {
+      Madeira: () => W(0xffffff), MadeiraEscura: () => W(0x9a8068), Ferro: () => S({ color: 0x6a6c70, metalness: 0.85, roughness: 0.48 }), Bronze: () => S({ color: 0xb98a4a, metalness: 0.95, roughness: 0.34 }),
+      Couro: () => S({ color: 0x5a3420, roughness: 0.58 }), Pano: () => S({ map: textures().cloth, color: variant || 0xd6c8a4, roughness: 0.95 }), Palha: () => pbr(S({ color: 0xc8a860, roughness: 0.95 }), 'palha', { color: 0xffffff }),
+      Tinta: () => Object.assign(new THREE.MeshPhysicalMaterial({ color: variant || 0x8c2a1c, roughness: 0.5, clearcoat: 0.55, clearcoatRoughness: 0.32, side: THREE.DoubleSide }), {}),
+      Barro: () => S({ color: 0xb06a40, roughness: 0.86 }), Terra: () => pbr(S({ map: textures().plaster, color: 0xb59670 }), 'barro', { color: 0xffffff }), Telha: () => pbr(S({ color: 0xa85a38 }), 'telha', { color: 0xffffff }), Pedra: () => pbr(S({ map: textures().limestone, color: 0xe6dccb }), 'calcario', { color: 0xf4ead6 }),
+      Parede: () => pbr(S({ map: textures().limestone }), variant || 'calcario'), Escuro: () => S({ color: 0x0a0705, roughness: 1 }), Janela: () => S({ color: 0x2a1a0c, roughness: 1 }),
+      Chama: () => S({ color: 0x3a2410, emissive: 0xffa040, emissiveIntensity: 1.4 }), Fruta: () => S({ vertexColors: true, roughness: 0.55 }), Corda: () => S({ color: 0xa08a5c, roughness: 1 }), Grao: () => S({ color: 0xc89c44, roughness: 1 }),
+    };
+    const m = (make[name] ?? (() => S({ color: 0xff00ff })))(); m.name = name; m.userData.shared = true;
+    if (!m.userData.soak && name !== 'Chama') soak(m);
+    return m;
+  })();
+}
+
 function canvasTex(size, draw, repeat = 1) {
   const cv = document.createElement('canvas');
   cv.width = cv.height = size;
@@ -118,15 +179,15 @@ export function materials() {
   const t = textures();
   const std = (o) => new THREE.MeshStandardMaterial(o);
   _mats = {
-    limestone: std({ map: t.limestone, color: 0xffffff, roughness: 0.85 }),
-    limestoneWarm: std({ map: t.limestone, color: 0xf3dcb0, roughness: 0.85 }),
-    basalt: std({ map: t.basalt, color: 0xffffff, roughness: 0.95 }),
-    plaster: std({ map: t.plaster, color: 0xffffff, roughness: 0.9 }),
-    mud: std({ map: t.plaster, color: 0xb59670, roughness: 1 }),
-    wood: std({ map: t.wood, color: 0xffffff, roughness: 0.8 }),
-    darkWood: std({ map: t.wood, color: 0x6e5a48, roughness: 0.8 }),
-    marble: std({ map: t.marble, color: 0xffffff, roughness: 0.35 }),
-    road: std({ map: t.road, color: 0xffffff, roughness: 0.95 }),
+    limestone: pbr(std({ map: t.limestone, color: 0xffffff, roughness: 0.85 }), 'calcario'),
+    limestoneWarm: pbr(std({ map: t.limestone, color: 0xf3dcb0, roughness: 0.85 }), 'calcario'),
+    basalt: pbr(std({ map: t.basalt, color: 0xffffff, roughness: 0.95 }), 'basalto'),
+    plaster: pbr(std({ map: t.plaster, color: 0xffffff, roughness: 0.9 }), 'reboco'),
+    mud: pbr(std({ map: t.plaster, color: 0xb59670, roughness: 1 }), 'barro', { color: 0xf0e2cc }),
+    wood: pbr(std({ map: t.wood, color: 0xffffff, roughness: 0.8 }), 'madeira'),
+    darkWood: pbr(std({ map: t.wood, color: 0x6e5a48, roughness: 0.8 }), 'madeira', { color: 0x8a7058 }),
+    marble: pbr(std({ map: t.marble, color: 0xffffff, roughness: 0.35 }), 'marmore'),
+    road: pbr(std({ map: t.road, color: 0xffffff, roughness: 0.95 }), 'calcada'),
     gold: std({ color: 0xffc95a, metalness: 1, roughness: 0.25, emissive: 0x3a2400, emissiveIntensity: 0.4 }),
     bronze: std({ color: 0xa86b32, metalness: 0.9, roughness: 0.4 }),
     iron: std({ color: 0x777b80, metalness: 0.85, roughness: 0.45 }),

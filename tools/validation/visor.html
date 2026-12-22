@@ -7,6 +7,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { clothMaterial } from '../../js/characters/People.js';
+import { modelMaterial, pbrReady } from '../../js/world/Materials.js';
 const q = new URLSearchParams(location.search), num = (k, d) => +(q.get(k) ?? d);
 const r = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true }); r.setSize(innerWidth, innerHeight); r.shadowMap.enabled = true; r.toneMapping = THREE.ACESFilmicToneMapping; document.body.append(r.domElement);
 const s = new THREE.Scene(); s.background = new THREE.Color(0x9aa3ad); s.add(new THREE.HemisphereLight(0xdde6ff, 0x8a7355, 1.6));
@@ -16,10 +17,10 @@ const L = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder), names = q.get('m')
 const anim = q.get('clip') ? await L.loadAsync('../../assets/animations/pessoas.glb') : null, info = [];
 for (const [i, n] of names.entries()) {
   const g = await L.loadAsync(`../../assets/${n}.glb`), o = g.scene; o.position.x = (i - (names.length - 1) / 2) * gap; o.rotation.y = num('giro', 0) * Math.PI / 180; s.add(o);
-  let tris = 0; o.traverse(m => { if (m.isMesh) { const k = m.name.match(/LOD(\d)/) || m.parent.name.match(/LOD(\d)/); if (/^COL/.test(m.name) || (k && k[1] !== lod)) { m.visible = false; return; } tris += (m.geometry.index?.count ?? m.geometry.attributes.position.count) / 3; m.castShadow = m.receiveShadow = true; m.frustumCulled = false; if (m.material.name === 'Tecido') m.material = clothMaterial({ robe: [0xe0d2b0, 0x9c3b2b, 0x7a8456, 0xb8743a, 0x5d6b8a][i % 5], hood: [0x2f3e66, 0xd8ccb0, 0x6b5a7a][i % 3] }); } });
+  let tris = 0; o.traverse(m => { if (m.isMesh) { let k = m.name.match(/LOD(\d)/) || m.parent.name.match(/LOD(\d)/); if (!k && lod !== '0' && !m.name.startsWith('COL')) k ??= [0, '0']; if (/^COL/.test(m.name) || (k && k[1] !== lod)) { m.visible = false; return; } tris += (m.geometry.index?.count ?? m.geometry.attributes.position.count) / 3; m.castShadow = m.receiveShadow = true; m.frustumCulled = false; if (!m.isSkinnedMesh) m.material = modelMaterial(m.material.name, { Tinta: ['#8c2a1c', '#24407a', '#2f5a3a'][i % 3] }[m.material.name]); if (m.material.name === 'Tecido') m.material = clothMaterial({ robe: [0xe0d2b0, 0x9c3b2b, 0x7a8456, 0xb8743a, 0x5d6b8a][i % 5], hood: [0x2f3e66, 0xd8ccb0, 0x6b5a7a][i % 3] }); } });
   if (anim) { const c = anim.animations.find(a => a.name === q.get('clip')), k = (g.scene.getObjectByName('mixamorigHips')?.position.y ?? 1); const mx = new THREE.AnimationMixer(o); if (c) { const cc = c.clone(); cc.tracks = cc.tracks.filter(t => t.name.endsWith('.quaternion') || t.name === 'mixamorigHips.position'); for (const t of cc.tracks) if (t.name.endsWith('.position')) t.values = t.values.map(v => v * k); mx.clipAction(cc).play(); mx.setTime(num('t', 0) + i * num('dt', 0)); } }
   info.push([n, tris]);
 }
 const cam = new THREE.PerspectiveCamera(num('fov', 35), innerWidth / innerHeight, 0.05, 100), a = num('az', 0) * Math.PI / 180, d = num('dist', 4), y = num('alvo', 0.9); cam.position.set(num('x', 0) + Math.sin(a) * d, y + num('alt', 0.3), Math.cos(a) * d); cam.lookAt(num('x', 0), y, 0);
-r.render(s, cam); window.pronto = info; window.v = { s, cam, r };
+while (pbrReady.n < pbrReady.total) await new Promise(q => setTimeout(q, 50)); r.render(s, cam); window.pronto = info; window.v = { s, cam, r };
 </script>
