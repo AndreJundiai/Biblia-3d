@@ -316,7 +316,7 @@ export class Cast {
   constructor() { this.models = {}; this.ready = false; this.free = []; this.busy = []; this.max = AMOUNT.alta; this.t = 0; this.skins = {}; this.clips = {}; this.frame = 0; this.shown = 0; }
 
   async load(onProgress) {
-    const L = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder), get = async f => (await fetch(BASE + f)).json();
+    const L = /* <img>: há páginas que bloqueiam fetch de blob: */ new GLTFLoader().register(p => { p.textureLoader = new THREE.TextureLoader(p.options.manager); return { name: 'imagem' }; }).setMeshoptDecoder(MeshoptDecoder), get = async f => (await fetch(BASE + f)).json();
     const list = await get('characters/lista.json'), names = Object.keys(list); let done = 0;
     const tick = () => onProgress?.(++done / (names.length + 1));
     const own = Promise.all([L.loadAsync(BASE + 'animations/pessoas.glb'), get('animations/pessoas.json')]).then(r => { tick(); return r; });
