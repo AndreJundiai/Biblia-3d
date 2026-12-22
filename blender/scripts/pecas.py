@@ -12,7 +12,7 @@ bpy = C.bpy
 MATERIAIS = {
     'Madeira': ('madeira', '#9a7450', .8, 0), 'MadeiraEscura': ('madeira', '#5e432c', .8, 0), 'Ferro': (None, '#5a5c60', .45, .9), 'Bronze': (None, '#a8763a', .38, .95),
     'Couro': (None, '#5a3420', .6, 0), 'Pano': (None, '#c8b890', .95, 0), 'Tinta': (None, '#8c2a1c', .42, 0), 'Palha': ('palha', '#c8a860', .95, 0), 'Barro': (None, '#a8643c', .85, 0),
-    'Terra': ('barro', '#a88860', .95, 0), 'Parede': ('calcario', '#d8c8a0', .9, 0), 'Telha': ('telha', '#a85a38', .9, 0), 'Pedra': ('calcario', '#d0c098', .9, 0), 'Escuro': (None, '#0c0906', 1, 0),
+    'Terra': ('barro', '#a88860', .95, 0), 'Parede': ('calcario', '#d8c8a0', .9, 0), 'Telha': ('telha', '#a85a38', .9, 0), 'Pedra': ('calcario', '#d0c098', .9, 0), 'Rocha': ('reboco', '#8f8678', .92, 0), 'Escuro': (None, '#0c0906', 1, 0),
     'Janela': (None, '#1c120a', 1, 0), 'Chama': (None, '#ffb050', 1, 0), 'Fruta': (None, '#ffffff', .6, 0), 'Corda': (None, '#a08a5c', 1, 0), 'Grao': (None, '#d0a850', 1, 0),
 }
 
@@ -97,8 +97,13 @@ class Obra(C.Malha):
                     for sz in (-1, 1):
                         vs = [idx[sx, sy, sz, e] for e in range(3)]
                         q(0, *(vs if sx * sy * sz > 0 else vs[::-1]))
+        Pn = np.array(P)
+        for f in F:  # a caixa é convexa: face que olha para o centro está do avesso
+            if np.dot(np.cross(Pn[f[1]] - Pn[f[0]], Pn[f[2]] - Pn[f[0]]), Pn[f].mean(0)) < 0:
+                f.reverse()
         t = MATERIAIS[mat][0]
         esc = 1 / TAMANHO[t] if t else 1
+        fixo = np.array(pos) if t and t != 'madeira' and not any(rot) else np.zeros(3)   # alvenaria: fiadas contínuas entre peças
         maior = veio if veio is not None else int(np.argmax(tam))
         du, dv = self.g.random(2) if t in ('madeira', 'palha') else (0, 0)
         uv = []
@@ -109,7 +114,7 @@ class Obra(C.Malha):
                 ev = next(i for i in o if i != eu)
             else:
                 eu, ev = (0, 1) if e == 2 else (2, 1) if e == 0 else (0, 2)
-            uv.append([(P[i][eu] * esc + du, P[i][ev] * esc + dv) for i in f])
+            uv.append([((P[i][eu] + fixo[eu]) * esc + du, (P[i][ev] + fixo[ev]) * esc + dv) for i in f])
         self.poe(P, F, mat, uv=uv, liso=False, cor=cor, em=self.em(pos, rot))
 
     def giro(self, mat, perfil, pos=(0, 0, 0), rot=(0, 0, 0), lados=20, cor=(1, 1, 1), onda=0, liso=True):

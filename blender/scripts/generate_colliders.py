@@ -17,7 +17,7 @@ def limites(objetos):
     P = []
     bpy.context.view_layer.update()
     for o in objetos:
-        if o.type == 'MESH' and not o.name.startswith('COL_') and '_LOD' not in o.name:
+        if o.type == 'MESH' and not o.name.startswith('COL_') and '_LOD1' not in o.name:
             v = np.empty(len(o.data.vertices) * 3, 'f4')
             o.data.vertices.foreach_get('co', v)
             m = np.array(o.matrix_world)

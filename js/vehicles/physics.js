@@ -64,8 +64,10 @@ export class CartBody {
     if (v0 && sgn(v0) !== sgn(this.v) && on && Math.abs(grav) < rollF + (this.brake || this.parked ? 1e9 : 0)) this.v = 0;
     this.accel = (this.accel ?? 0) + (a - (this.accel ?? 0)) * Math.min(1, dt * 10);
     // ---- direção: os animais viram a frente e o resto segue
-    const maxS = (this.four ? 0.62 : 0.80) / (1 + Math.max(0, Math.abs(this.v) - 2) * 0.16);
-    this.steer += clamp(this.turn * maxS - this.steer, -1.9 * dt, 1.9 * dt);
+    const maxS = (this.four ? 0.62 : 0.80) / (1 + Math.max(0, Math.abs(this.v) - 2) * 0.27);
+    // os animais não fecham a curva além do que o carro aguenta, a não ser açoitados ou freando de repente
+    const safe = Math.atan((this.whip > 0.5 || this.brake > 0.5 ? 1.35 : 0.8) * this.mu * G * this.base / Math.max(1, this.v * this.v));
+    this.steer += clamp(this.turn * Math.min(maxS, safe) - this.steer, -1.9 * dt, 1.9 * dt);
     const want = this.v * Math.tan(this.steer) / this.base, grip = this.mu * G * (this.brake > 0.5 && Math.abs(this.v) > 2 ? 0.55 : 1) * (on ? 1 : 0);
     this.yaw += clamp(want - this.yaw, -7 * dt, 7 * dt) * (on ? 1 : 0.1);
     this.heading += this.yaw * dt;

@@ -57,6 +57,7 @@ export function modelMaterial(name, variant = '') {
       Couro: () => S({ color: 0x5a3420, roughness: 0.58 }), Pano: () => S({ map: textures().cloth, color: variant || 0xd6c8a4, roughness: 0.95 }), Palha: () => pbr(S({ color: 0xc8a860, roughness: 0.95 }), 'palha', { color: 0xffffff }),
       Tinta: () => Object.assign(new THREE.MeshPhysicalMaterial({ color: variant || 0x8c2a1c, roughness: 0.5, clearcoat: 0.55, clearcoatRoughness: 0.32, side: THREE.DoubleSide }), {}),
       Barro: () => S({ color: 0xb06a40, roughness: 0.86 }), Terra: () => pbr(S({ map: textures().plaster, color: 0xb59670 }), 'barro', { color: 0xffffff }), Telha: () => pbr(S({ color: 0xa85a38 }), 'telha', { color: 0xffffff }), Pedra: () => pbr(S({ map: textures().limestone, color: 0xe6dccb }), 'calcario', { color: 0xf4ead6 }),
+      Rocha: () => pbr(S({ map: textures().plaster, color: 0xa39a8a, roughness: 0.92 }), 'reboco', { color: 0xa39a8a }),
       Parede: () => pbr(S({ map: textures().limestone }), variant || 'calcario'), Escuro: () => S({ color: 0x0a0705, roughness: 1 }), Janela: () => S({ color: 0x2a1a0c, roughness: 1 }),
       Chama: () => S({ color: 0x3a2410, emissive: 0xffa040, emissiveIntensity: 1.4 }), Fruta: () => S({ vertexColors: true, roughness: 0.55 }), Corda: () => S({ color: 0xa08a5c, roughness: 1 }), Grao: () => S({ color: 0xc89c44, roughness: 1 }),
     };
