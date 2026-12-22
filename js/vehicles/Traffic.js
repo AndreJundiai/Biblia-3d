@@ -31,7 +31,7 @@ export class Traffic {
     for (let i = 0; i < n; i++) this.addDriver(NPC[i][0], ROADS[NPC[i][1]], ['calmo', 'apressado', 'distraido', 'calmo', 'apressado', 'calmo'][i % 6]);
   }
   add(kind, x, z, h, o = {}) { const c = new Cart(this.world, kind, x, z, h, o); c.rough = this.rough; c.wet = this.wet; this.carts.push(c); return c; }
-  remove(c) { c.dispose(); this.carts = this.carts.filter(q => q !== c); this.drivers = this.drivers.filter(q => q.cart !== c); }
+  remove(c) { c.unblock?.(); c.dispose(); this.carts = this.carts.filter(q => q !== c); this.drivers = this.drivers.filter(q => q.cart !== c); }
   freeAt(kind, x, z, h, me = null) { // cabe um carro aqui?
     const d = models.info[kind], w = this.world, F = d.hitch[0][2];
     for (const dz of [-1.2, 0, F * 0.5, F]) { const cx = x + Math.sin(h) * dz, cz = z + Math.cos(h) * dz, [a, b] = w.resolve(cx, cz, 1.05, me); if (Math.hypot(a - cx, b - cz) > 0.02 || w.groundAt(cx, cz).deep) return false; }
@@ -118,6 +118,9 @@ export class Traffic {
     for (const c of this.carts) {
       if (c.driver || c === p.cart) continue; const near = c.away < 190; c.setVisible(near); if (!near) continue; c.setLod(c.away < 32 ? 0 : 1);
       const still = !c.debris.length && c.settled && c.away > 6; if (still && c.away > 45) continue; c.update(dt, null, c.away < 45); c.settled = c.body.v === 0 && Math.abs(c.body.side) < 0.01;
+    }
+    for (const c of this.carts) { // a multidão contorna o que está parado
+      const still = !c.driver && c !== p.cart && c.body.v === 0; if (still && !c.unblock) { const n = Object.values(sb.navs ?? {}).find(q => q.has(c.body.x, c.body.z)); if (n) { c.update(0, null, false); c.unblock = n.block(c.circles); } } else if (!still && c.unblock) { c.unblock(); c.unblock = null; }
     }
     if (p.cart) { p.cart.setVisible(true); p.cart.setLod(0); p.cart.settled = false; }
     // quem foi tirado do carro: susto, depois vai embora

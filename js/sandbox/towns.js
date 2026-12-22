@@ -163,7 +163,7 @@ export function buildTowns(world) {
 }
 
 // Mobília das ruas: o que cada casa tem à porta, os ofícios e os lugares de sentar
-const DOORSTEP = [['talha', 0.36], ['anfora', 0.2], ['cesto', 0.3], ['banco', 0], ['lenha', 0.55], ['saco', 0.28], ['bau', 0.45], ['caixote', 0.42], ['fardo', 0.36], ['pote', 0.18]];
+const DOORSTEP = [['talha', 0.36], ['anfora', 0.2], ['cesto', 0.3], ['banco', 0], ['banco', 0], ['lenha', 0.55], ['saco', 0.28], ['bau', 0.45], ['caixote', 0.42], ['fardo', 0.36], ['pote', 0.18]];
 const TRADES = { jerusalem: ['tear', 'forno', 'moinho', 'varal', 'mesa', 'mesa'], belem: ['forno', 'tear', 'cocho'], jerico: ['moinho', 'forno', 'cocho', 'tenda', 'varal'], sicar: ['forno', 'tear', 'cocho'], nazare: ['forno', 'mesa', 'tear', 'cocho'], cafarnaum: ['rede', 'rede', 'forno', 'mesa'], cesareia: ['mesa', 'forno', 'varal', 'moinho', 'cocho'] };
 const TRADE = { tear: [1, 0.5, 0.9], forno: [0.95, 1.05, 1.5], moinho: [1.1, 1.1, 1.9], varal: [1.7, 0.2, 0.8], mesa: [0.9, 0.45, 0.95], cocho: [0.9, 0.4, 1], tenda: [2, 1.7, 2.5], rede: [1.45, 0.3, 0.9] }; // meia largura, meio fundo, onde se trabalha
 function dressTown(world, S, id, t, info, placed, r, temple) {
@@ -176,7 +176,7 @@ function dressTown(world, S, id, t, info, placed, r, temple) {
       const [n, R] = DOORSTEP[Math.floor(r() * DOORSTEP.length)], o = side * (1.15 + k * 0.85 + r() * 0.2), x = d.x + o * c - 0.38 * s, z = d.z - o * s - 0.38 * c;
       if (!free(x, z, Math.max(R, 0.3) * 0.7)) continue;
       const y = terraHeight(x, z);
-      if (n === 'banco') { if (k) continue; const bx = d.x + side * 1.9 * c - 0.3 * s, bz = d.z - side * 1.9 * s - 0.3 * c; if (!free(bx, bz, 0.5)) continue; S.put('banco', bx, y, bz, d.rot, { near: 16, far: 90 }); world.addBoxCollider(bx, bz, 1.4, 0.3, d.rot, 0.5); for (const q of [-0.4, 0.4]) info.seats.push({ x: bx + q * c, z: bz - q * s, rot: d.rot, h: 0.47 }); continue; }
+      if (n === 'banco') { if (k) continue; const bx = d.x + side * 1.9 * c - 0.33 * s, bz = d.z - side * 1.9 * s - 0.33 * c; if (!free(bx, bz, 0.38) || !free(bx + 0.6 * c, bz - 0.6 * s, 0.38) || !free(bx - 0.6 * c, bz + 0.6 * s, 0.38)) continue; S.put('banco', bx, y, bz, d.rot, { near: 16, far: 90 }); world.addBoxCollider(bx, bz, 1.4, 0.3, d.rot, 0.5); for (const q of [-0.4, 0.4]) info.seats.push({ x: bx + q * c, z: bz - q * s, rot: d.rot, h: 0.47 }); continue; }
       S.put(n, x, y, z, d.rot + (r() - 0.5) * 0.8, { tint: tint(), near: 15, far: 85, s: 0.92 + r() * 0.16 }); if (R > 0.25) world.addCircleCollider(x, z, R * 0.8);
     }
   }
@@ -197,7 +197,7 @@ function dressTown(world, S, id, t, info, placed, r, temple) {
     break;
   }
   // Bancos da praça
-  for (let i = 0; i < 3; i++) { const a = i * 2.1 + 0.2, q = t.pr * 0.5, x = px + Math.sin(a) * q, z = pz + Math.cos(a) * q; if (!free(x, z, 0.8)) continue; const rot = a + Math.PI, c = Math.cos(rot), s = Math.sin(rot); S.put('banco', x, terraHeight(x, z), z, rot, { near: 18, far: 110 }); world.addBoxCollider(x, z, 1.4, 0.3, rot, 0.5); for (const g of [-0.4, 0.4]) info.seats.push({ x: x + g * c, z: z - g * s, rot, h: 0.47 }); }
+  for (let i = 0, n = 0; i < 40 && n < 4; i++) { const a = i * 2.4 + 0.2, q = t.pr * (0.4 + (i % 5) * 0.1), x = px + Math.sin(a) * q, z = pz + Math.cos(a) * q; if (!free(x, z, 0.9)) continue; n++; const rot = a + Math.PI, c = Math.cos(rot), s = Math.sin(rot); S.put('banco', x, terraHeight(x, z), z, rot, { near: 18, far: 110 }); world.addBoxCollider(x, z, 1.4, 0.3, rot, 0.5); for (const g of [-0.4, 0.4]) info.seats.push({ x: x + g * c, z: z - g * s, rot, h: 0.47 }); }
 }
 
 function cityWalls(world, B, t) {

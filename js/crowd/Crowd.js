@@ -7,7 +7,7 @@ import { HumanoidSet, POSE, HAND, COVER } from '../characters/Humanoid.js';
 import { rng } from '../core/Noise.js';
 import { cast } from '../characters/People.js';
 
-export const STATE = { WANDER: 0, GATHER: 1, FLEE: 2, IDLE: 3, FOLLOW: 4, PATROL: 5, CHASE: 6, KNEEL: 7, DOWN: 8, GONE: 9 };
+export const STATE = { WANDER: 0, GATHER: 1, FLEE: 2, IDLE: 3, FOLLOW: 4, PATROL: 5, CHASE: 6, KNEEL: 7, DOWN: 8, GONE: 9, HOME: 10 };   // GONE e HOME: fora de cena
 export const KIND = { CIVIL: 0, GUARD: 1, RIOTER: 2, BANDIT: 3 };
 
 const CELL = 2.5;
@@ -23,6 +23,8 @@ export class Crowd {
     this.timer = F(); this.speed = F(); this.phase = F(); this.heading = F(); this.size = F();
     this.pause = F(); this.fall = F(); this.strike = F(); this.cool = F(); this.push = F(); this.pushA = F();
     this.state = new Uint8Array(count); this.kind = new Uint8Array(count); this.hp = new Uint8Array(count);
+    this.act = new Uint8Array(count); this.scroll = new Uint8Array(count); this.face = F().fill(NaN); this.glide = F(); // rotina: pose, rolo na mão, para onde virar
+    this.brain = null; this.navAt = null;
     this.focus = new THREE.Vector3();
     this.onStrike = null;       // (i) → golpe do agente i acertou o alvo da perseguição
     this.alive = true;
@@ -114,7 +116,7 @@ export class Crowd {
     this.focus.copy(point);
     for (let i = 0; i < this.count; i++) if (this.kind[i] === 0 && this.state[i] !== STATE.DOWN && Math.hypot(this.px[i] - point.x, this.pz[i] - point.z) < radius) this.fleeOne(i);
   }
-  fleeOne(i) { this.state[i] = STATE.FLEE; this.timer[i] = 5 + this.r() * 4; this.pause[i] = 0; }
+  fleeOne(i) { this.state[i] = STATE.FLEE; this.timer[i] = 5 + this.r() * 4; this.pause[i] = 0; this.act[i] = 0; if (this.brain && this.kind[i] === 0) { this.brain.release(i); if (this.r() < 0.6 && this.brain.hide(i, this.focus.x, this.focus.z)) this.timer[i] = 25; } }
 
   // Detecção furtiva: retorna o índice do hostil/guarda que viu o jogador (ou -1).
   detect(pos, crouching, hidden = false, range0 = 8.5) {
@@ -139,7 +141,7 @@ export class Crowd {
     if (this.state[i] >= STATE.DOWN) return false;
     this.hp[i] = Math.max(0, this.hp[i] - dmg);
     this.push[i] = force; this.pushA[i] = dir; this.strike[i] = 0; this.cool[i] = 1;
-    if (this.kind[i] === 0 || this.hp[i] === 0 || force > 6) { this.state[i] = STATE.DOWN; this.timer[i] = this.hp[i] === 0 && this.kind[i] ? 9 : 3.2; this.heading[i] = dir + Math.PI; }
+    if (this.kind[i] === 0 || this.hp[i] === 0 || force > 6) { this.brain?.release(i); this.state[i] = STATE.DOWN; this.timer[i] = this.hp[i] === 0 && this.kind[i] ? 9 : 3.2; this.heading[i] = dir + Math.PI; }
     return true;
   }
 
@@ -174,10 +176,13 @@ export class Crowd {
     const d = this.dummy;
     for (let i = 0; i < n; i++) {
       const st = this.state[i];
-      if (st === STATE.GONE) { d.position.set(0, -500, 0); d.scale.setScalar(0.001); d.updateMatrix(); this.set.mesh.setMatrixAt(i, d.matrix); continue; }
+      if (st === STATE.HOME) { this.timer[i] -= dt; this.brain.inside(i); }
+      if (st === STATE.GONE || st === STATE.HOME) { d.position.set(0, -500, 0); d.scale.setScalar(0.001); d.updateMatrix(); this.set.mesh.setMatrixAt(i, d.matrix); continue; }
       let tx = this.tx[i], tz = this.tz[i], spd = this.speed[i], still = false;
       this.timer[i] -= dt; this.cool[i] -= dt;
-      if (st === STATE.WANDER || st === STATE.PATROL) {
+      this.face[i] = NaN; this.glide[i] = 0;
+      if (st === STATE.WANDER && this.brain && this.kind[i] === 0) { still = this.brain.step(i, dt); tx = this.tx[i]; tz = this.tz[i]; if (this.state[i] === STATE.HOME) continue; }
+      else if (st === STATE.WANDER || st === STATE.PATROL) {
         if (this.pause[i] > 0) { this.pause[i] -= dt; still = true; }
         else if (this.timer[i] < 0 || Math.hypot(tx - this.px[i], tz - this.pz[i]) < 1) {
           this.pickWanderTarget(i); tx = this.tx[i]; tz = this.tz[i];
@@ -186,14 +191,16 @@ export class Crowd {
       } else if (st === STATE.FLEE) {
         const dx = this.px[i] - this.focus.x, dz = this.pz[i] - this.focus.z, len = Math.hypot(dx, dz) || 1;
         tx = this.px[i] + dx / len * 10; tz = this.pz[i] + dz / len * 10;
-        spd = 4.4;
+        spd = 4.4; const hide = this.brain?.task[i];
+        if (hide?.kind === 'fugir') { still = this.brain.step(i, dt); if (this.state[i] === STATE.HOME) continue; if (!still) { tx = this.tx[i]; tz = this.tz[i]; } else if (hide.phase === 'go') still = false; }
         if (this.timer[i] < 0) {
           if (this.kind[i] === 3 && this.hp[i] === 0) { this.state[i] = STATE.GONE; continue; }
-          this.state[i] = this.kind[i] ? STATE.PATROL : STATE.WANDER; this.pickWanderTarget(i);
+          this.state[i] = this.kind[i] ? STATE.PATROL : STATE.WANDER; this.brain?.release(i); this.pickWanderTarget(i);
         }
       } else if (st === STATE.CHASE && this.chaseTarget) {
         tx = this.chaseTarget.x; tz = this.chaseTarget.z; spd = this.kind[i] === 1 ? 5.8 : 4.9;
         const dd = Math.hypot(tx - this.px[i], tz - this.pz[i]);
+        if (dd > 4) { const q = this.detour(i, tx, tz, dt); if (q) { tx = q[0]; tz = q[1]; } }        // contorna casas em vez de empurrar a parede
         if (dd < 1.7) {
           still = true;
           if (this.onStrike && this.cool[i] <= 0 && this.strike[i] <= 0) { this.strike[i] = STRIKE_TIME; this.cool[i] = 1.7 + this.r(); this.landed = 0; }
@@ -219,11 +226,23 @@ export class Crowd {
           for (const j of cell) {
             if (j === i) continue;
             const sx = this.px[i] - this.px[j], sz = this.pz[i] - this.pz[j], s2 = sx * sx + sz * sz;
+            if (this.state[j] === STATE.FLEE && st === STATE.WANDER && this.kind[i] === 0 && s2 < 6 && this.r() < dt * 0.8) { this.fleeOne(i); break; }      // o medo passa de um para outro
             if (s2 < 0.81 && s2 > 1e-5) { const s = Math.sqrt(s2); ax += sx / s * (0.9 - s) * 3; az += sz / s * (0.9 - s) * 3; }
           }
         }
       }
+      // carros e montarias: sai da frente, espera para atravessar
+      if (st < STATE.DOWN && st !== STATE.CHASE) for (const m of W.movers) {
+        const v = m.v, rx = this.px[i] - m.x, rz = this.pz[i] - m.z; if (v < 0.8 || rx * rx + rz * rz > 220) continue;
+        const s = Math.sin(m.h), k = Math.cos(m.h), f = rx * s + rz * k, l = rx * k - rz * s, w = m.r + 0.75, reach = 2.5 + v * 1.7; if (f < -0.5 || f > reach) continue;
+        const al = Math.abs(l), q = l >= 0 ? 1 : -1;
+        if (al < w) { const g = 2.2 + v * 0.35; ax = k * q * g; az = -s * q * g; this.act[i] = 0; if (this.brain?.task[i] && this.kind[i] === 0 && this.brain.task[i].phase !== 'go') this.brain.release(i); }
+        else if (al < w + 1.7 && (ax * k - az * s) * q < 0) { ax = az = 0; }
+      }
+      const wn = W.warn; if (wn && st < STATE.DOWN && this.kind[i] === 0) { const rx = this.px[i] - wn.x, rz = this.pz[i] - wn.z, s = Math.sin(wn.h), k = Math.cos(wn.h), f = rx * s + rz * k, l = rx * k - rz * s; if (f > 0 && f < 15 && Math.abs(l) < 2.6) { const q = l >= 0 ? 1 : -1; ax = k * q * 3.4; az = -s * q * 3.4; } }
+      const pin = still && !ax && !az || this.brain?.task[i]?.pin && this.act[i];
       const e = Math.min(1, dt * 5);
+      if (pin && this.brain) { ax = az = 0; }
       this.vx[i] += (ax - this.vx[i]) * e; this.vz[i] += (az - this.vz[i]) * e;
       let mx = this.vx[i], mz = this.vz[i];
       if (this.push[i] > 0.1) { mx += Math.sin(this.pushA[i]) * this.push[i]; mz += Math.cos(this.pushA[i]) * this.push[i]; this.push[i] *= Math.exp(-dt * 5); }
@@ -240,8 +259,9 @@ export class Crowd {
         y = this.py[i] += (W.heightAt(nx, nz) - y) * Math.min(1, dt * 14);
       }
       // Direção do olhar
-      let want = null;
+      let want = null; const fc = this.face[i];
       if (st === STATE.CHASE && this.chaseTarget) want = Math.atan2(dx, dz);
+      else if (v < 0.35 && fc === fc) want = fc;
       else if (v > 0.25) want = Math.atan2(this.vx[i], this.vz[i]);
       else if (st === STATE.GATHER || st === STATE.KNEEL) want = Math.atan2(this.focus.x - this.px[i], this.focus.z - this.pz[i]);
       if (want !== null && st !== STATE.DOWN) { let q = want - this.heading[i]; q = Math.atan2(Math.sin(q), Math.cos(q)); this.heading[i] += q * Math.min(1, dt * 7); }
@@ -256,8 +276,9 @@ export class Crowd {
         pose = POSE.STRIKE; k = 1 - Math.max(0, this.strike[i]) / STRIKE_TIME;
         if (before > STRIKE_TIME * 0.5 && this.strike[i] <= STRIKE_TIME * 0.5 && dist < 2.3) this.onStrike?.(i);
       }
+      if (this.act[i] && v < 0.4) pose = this.act[i]; if (this.brain && pose === POSE.TALK && !this.act[i] && this.pause[i] <= 0) pose = POSE.NORMAL;
       const act = this.actors?.[i];
-      if (act) { this.dress(i, act, dt, v, pose, st, y); d.position.set(0, -500, 0); d.rotation.set(0, 0, 0); d.scale.setScalar(0.001); d.updateMatrix(); this.set.mesh.setMatrixAt(i, d.matrix); if (this.palms) { d.position.set(this.px[i], y, this.pz[i]); d.rotation.set(0, this.heading[i], Math.sin(t * 3.5 + this.phase[i]) * 0.1); d.scale.setScalar(1); d.updateMatrix(); this.palms.setMatrixAt(i, d.matrix); } continue; }
+      if (act) { this.dress(i, act, dt, Math.max(v, this.glide[i]), pose, st, y); d.position.set(0, -500, 0); d.rotation.set(0, 0, 0); d.scale.setScalar(0.001); d.updateMatrix(); this.set.mesh.setMatrixAt(i, d.matrix); if (this.palms) { d.position.set(this.px[i], y, this.pz[i]); d.rotation.set(0, this.heading[i], Math.sin(t * 3.5 + this.phase[i]) * 0.1); d.scale.setScalar(1); d.updateMatrix(); this.palms.setMatrixAt(i, d.matrix); } continue; }
       this.set.setAnim(i, this.phase[i], amp, pose, k);
       const f = this.fall[i];
       d.position.set(this.px[i], y + f * 0.18, this.pz[i]);
@@ -271,6 +292,13 @@ export class Crowd {
     if (this.palms) this.palms.instanceMatrix.needsUpdate = true;
   }
 
+  // Caminho de perseguição, refeito a cada segundo
+  detour(i, tx, tz, dt) {
+    const nav = this.navAt?.(this.px[i], this.pz[i]); if (!nav || !nav.has(tx, tz)) return null; const c = (this.hunt ||= [])[i] ||= { t: 0, path: null, k: 0 }; c.t -= dt;
+    if (c.t < 0) { c.t = 0.8 + this.r() * 0.5; if (nav.clear(this.px[i], this.pz[i], tx, tz)) c.path = null; else nav.ask(this.px[i], this.pz[i], tx, tz, p => { c.path = p; c.k = 0; }); }
+    if (!c.path) return null; let p = c.path[c.k]; while (p && Math.hypot(p[0] - this.px[i], p[1] - this.pz[i]) < 0.8) p = c.path[++c.k]; return p ?? null;
+  }
+
   // Passa o estado do agente para o modelo completo que está no lugar dele
   dress(i, a, dt, v, pose, st, y) {
     const r = a.root, near = a.dist < 11;
@@ -280,7 +308,7 @@ export class Crowd {
     dt = a.skip; a.skip = 0;
     if (this.strike[i] > 0 && !a.hitting) { a.hitting = true; a.play(v > 0.6 ? 'strike_alto' : 'strike', { speed: 0.55 / STRIKE_TIME, upper: v > 0.6 }); } else if (this.strike[i] <= 0) a.hitting = false;
     const turn = (this.heading[i] - (a.h0 ?? this.heading[i])); a.h0 = this.heading[i];
-    const s = AS; s.v = v; s.pose = this.strike[i] > 0 ? POSE.NORMAL : pose; s.down = st === STATE.DOWN; s.flee = st === STATE.FLEE && i % 2 === 0; s.turn = Math.atan2(Math.sin(turn), Math.cos(turn)) / Math.max(dt, 1e-3); s.size = this.size[i]; s.idle = this.idle?.[i] || undefined; s.carry = !!this.looks[i].jar;
+    const s = AS; s.v = v; s.pose = this.strike[i] > 0 ? POSE.NORMAL : pose; s.down = st === STATE.DOWN; s.flee = st === STATE.FLEE && i % 2 === 0; s.turn = Math.atan2(Math.sin(turn), Math.cos(turn)) / Math.max(dt, 1e-3); s.size = this.size[i]; s.idle = this.idle?.[i] || undefined; s.carry = !!this.looks[i].jar; a.setScroll(!!this.scroll[i] && near);
     const f = this.world.focus; a.lookAt = near && f && pose !== POSE.KNEEL && Math.hypot(f.x - this.px[i], f.z - this.pz[i]) < 4.5 ? (a.eye ||= new THREE.Vector3()).set(f.x, f.y + 1.6, f.z) : null;
     a.update(dt, s); a.late(dt, { near, ground: near && !s.down ? cast.groundFn(this.world) : null, swing: this.strike[i] > 0 });
   }

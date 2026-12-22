@@ -7,6 +7,8 @@ import { townInfo, Jars, GrassField, vines, lampPosts, setGlow } from './towns.j
 import { STORY, PARABLES, BARKS, TRY } from './content.js';
 import { HUD } from './HUD.js';
 import { Crowd, STATE } from '../crowd/Crowd.js';
+import { Nav } from '../crowd/Nav.js';
+import { Routine } from '../crowd/Routine.js';
 import { Animal, SPECIES } from '../characters/Animals.js';
 import { makeFigure, POSE, HAND, COVER } from '../characters/Humanoid.js';
 import { figure, grassKit, grassTime } from '../world/Builders.js';
@@ -27,7 +29,7 @@ export class Sandbox {
     this.save = Object.assign(newSave(), ctx.state.data.sandbox); ctx.state.data.sandbox = this.save;
     this.health = this.save.health; this.heat = 0; this.lostT = 0; this.hitT = 99; this.job = null; this.waypoint = null;
     this.pois = []; this.animals = []; this.riders = []; this.placeName = ''; this.tick = 0; this.squadT = 0; this.combo = 0;
-    this.buildPeople(); this.buildAnimals(); this.buildPlaces(); this.buildTravellers(); this.traffic = new Traffic(this);
+    this.buildPeople(); this.buildAnimals(); this.buildPlaces(); this.buildTravellers(); this.traffic = new Traffic(this); this.buildMinds();
     this.jars = new Jars(this.world, ctx);
     this.grass = new GrassField(this.world, grassKit, this.world.grassScale ?? 1);
     this.lights = [0, 1, 2].map(() => { const l = new THREE.PointLight(0xffa050, 0, 20, 1.6); this.world.add(l); return l; });
@@ -55,6 +57,12 @@ export class Sandbox {
     this.bandits.onStrike = strike(this.bandits); this.bandits.town = null; this.crowds.push(this.bandits);
     this.squad = new Crowd(w, { count: 8, guards: 8, area: { x: 0, z: 0, w: 1, d: 1 }, seed: 5, sleepR: 1e9, detail: 0.6 });
     this.squad.onStrike = strike(this.squad); this.squad.alive = false; this.squad.state.fill(STATE.GONE); this.crowds.push(this.squad);
+  }
+  // Navegação e rotina de cada vila (depois de todos os colisores no lugar)
+  buildMinds() {
+    this.navs = {}; const at = (x, z) => { for (const id in this.navs) if (this.navs[id].has(x, z)) return this.navs[id]; return null; };
+    for (const c of this.crowds) { c.navAt = at; if (!c.town) continue; const t = TOWNS[c.town]; this.navs[c.town] = new Nav(this.world, t.x, t.z, t.R * 1.5); }
+    for (const c of this.crowds) if (c.town) c.brain = new Routine(c, townInfo[c.town], this.navs[c.town], this.ctx.env);
   }
   say(name, text) { this.hud.say(name, text); }
 
@@ -415,6 +423,7 @@ export class Sandbox {
     // Noite: janelas e tochas
     const day = Math.sin((ctx.env.time - 0.25) * Math.PI * 2); this.night = Math.max(0, Math.min(1, 0.55 - day * 2.6)); setGlow(this.night, t);
     if (this.night > 0.05) { const l = this.near3 && this.tick % 0.5 > dt ? this.near3 : this.near3 = [...lampPosts].sort((a, b) => a.distanceToSquared(p.pos) - b.distanceToSquared(p.pos)).slice(0, 3); this.lights.forEach((q, i) => { if (l[i]) q.position.copy(l[i]); q.intensity = this.night * (26 + Math.sin(t * 13 + i * 2) * 3); }); } else for (const q of this.lights) q.intensity = 0;
+    for (const id in this.navs) this.navs[id].run();
     // Animais
     const own = this.own; own.called = (own.called ?? 0) - dt;
     for (const a of this.animals) {

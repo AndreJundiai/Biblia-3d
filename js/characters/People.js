@@ -106,8 +106,10 @@ export class Actor {
     if (kind) { this.staff = gear(kind); this.staff.matrixAutoUpdate = false; this.root.add(this.staff); }
     this.staffKind = kind;
     if (look.armor) { this.shield = gear('escudo'); this.bones.LeftForeArm.add(this.shield); }
-    if (look.jar) { this.jar = gear('cantaro'); this.root.add(this.jar); }
+    if (look.jar) this.setJar(true);
   }
+  setJar(on) { if (on && !this.jar) { this.jar = gear('cantaro'); this.root.add(this.jar); } if (this.jar) this.jar.visible = on; }
+  setScroll(on) { if (on && !this.scroll) { this.scroll = gear('rolo'); this.root.add(this.scroll); } if (this.scroll) this.scroll.visible = on; }
 
   action(n) {
     let a = this.actions[n];
@@ -211,7 +213,8 @@ export class Actor {
     if (near && ground) this.plant(dt, ground);
     if (this.staff) this.holdStaff(dt, swing);
     if (reins) { this.reach('Left', reins[0]); this.reach('Right', reins[1]); }
-    if (this.jar) { this.root.updateMatrixWorld(true); this.jar.position.copy(this.root.worldToLocal(bn.RightHand.getWorldPosition(_a))).add(_b.set(0.03, 0.02, 0)); }
+    if (this.scroll?.visible) { this.root.updateMatrixWorld(true); this.root.worldToLocal(bn.RightHand.getWorldPosition(_a)); this.root.worldToLocal(bn.LeftHand.getWorldPosition(_b)); this.scroll.position.addVectors(_a, _b).multiplyScalar(0.5).add(_c.set(0, 0.05, 0.05)); this.scroll.scale.x = clamp(Math.abs(_a.x - _b.x) / 0.34, 0.6, 1.5); }
+    if (this.jar?.visible) { this.root.updateMatrixWorld(true); this.jar.position.copy(this.root.worldToLocal(bn.RightHand.getWorldPosition(_a))).add(_b.set(0.03, 0.02, 0)); }
   }
   aim(y, p, dt) { const k = Math.min(1, dt * 5); this.lookYaw += (y - this.lookYaw) * k; this.lookPitch += (p - this.lookPitch) * k; }
 
@@ -296,6 +299,7 @@ function gear(kind) {
       const p = []; for (let i = 0; i <= 10; i++) p.push(new THREE.Vector3(Math.sin(i * 1.7) * 0.008, -1.08 + i * 0.165, Math.cos(i * 1.3) * 0.008));
       add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(p), 20, 0.0165, 7), wood); add(new THREE.SphereGeometry(0.028, 8, 6).translate(p[10].x, 0.575, p[10].z), wood);
     } else if (kind === HAND.SPEAR) { add(new THREE.CylinderGeometry(0.014, 0.016, 2.1, 7).translate(0, 0, 0), wood); add(new THREE.ConeGeometry(0.03, 0.26, 4).scale(1, 1, 0.35).translate(0, 1.18, 0), iron); add(new THREE.CylinderGeometry(0.02, 0.012, 0.12, 6).translate(0, 1.03, 0), iron); }
+    else if (kind === 'rolo') { const paper = new THREE.MeshStandardMaterial({ color: 0xe2cf9e, roughness: 0.9, side: THREE.DoubleSide }); paper.userData.shared = true; add(new THREE.PlaneGeometry(0.3, 0.24, 1, 1).rotateX(-0.7), paper); for (const q of [-1, 1]) { add(new THREE.CylinderGeometry(0.02, 0.02, 0.25, 8).rotateX(Math.PI / 2 - 0.7).translate(q * 0.15, 0.012, 0), paper); add(new THREE.CylinderGeometry(0.008, 0.008, 0.33, 6).rotateX(Math.PI / 2 - 0.7).translate(q * 0.15, 0.012, 0), wood); } }
     else if (kind === 'escudo') { // scutum preso ao antebraço esquerdo
       const s = new THREE.Group(); s.add(new THREE.Mesh(new THREE.CylinderGeometry(0.52, 0.52, 1.02, 14, 1, true, -0.62, 1.24).translate(0, 0, -0.36), red), new THREE.Mesh(new THREE.SphereGeometry(0.085, 10, 8).scale(1, 1, 0.6).translate(0, 0, 0.17), brass), new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.9, 0.012).translate(0, 0, 0.165), brass));
       s.children.forEach(m => { m.castShadow = true; }); s.position.set(0.15, -0.12, 0.06); s.rotation.set(0, 1.25, 0.72, 'ZYX'); g.add(s);
@@ -348,9 +352,9 @@ export class Cast {
 
   // Empresta um ator do modelo pedido (reaproveita os que ficaram livres)
   take(name, look) {
-    const i = this.free.findIndex(a => a.name === name && a.staffKind === (look.armor ? HAND.SPEAR : look.hand ?? 0) && !!a.jar === !!look.jar);
+    const i = this.free.findIndex(a => a.name === name && a.staffKind === (look.armor ? HAND.SPEAR : look.hand ?? 0));
     const a = i >= 0 ? this.free.splice(i, 1)[0] : this.make(name, look);
-    a.setLook(look); a.fresh = true; a.isDown = a.inAir = false; a.once = a.over = null; a.lookAt = null; a.drop = 0; a.foot[0] = a.foot[1] = 0;
+    a.setLook(look); a.setJar(!!look.jar); a.setScroll(false); a.fresh = true; a.isDown = a.inAir = false; a.once = a.over = null; a.lookAt = null; a.drop = 0; a.foot[0] = a.foot[1] = 0;
     this.busy.push(a); return a;
   }
   give(a) {
@@ -377,7 +381,7 @@ export class Cast {
     for (const c of world.crowds) {
       c.actors ||= new Array(c.count).fill(null);
       if (c.asleep) { for (let i = 0; i < c.count; i++) if (c.actors[i]) { this.give(c.actors[i]); c.actors[i] = null; } continue; }
-      for (let i = 0; i < c.count; i++) { const d = Math.hypot(c.px[i] - cx, c.pz[i] - cz) - (c.actors[i] ? 3 : 0); if (d < R && c.state[i] !== 9) list.push([d, c, i]); else if (c.actors[i]) { this.give(c.actors[i]); c.actors[i] = null; } }
+      for (let i = 0; i < c.count; i++) { const d = Math.hypot(c.px[i] - cx, c.pz[i] - cz) - (c.actors[i] ? 3 : 0); if (d < R && c.state[i] < 9) list.push([d, c, i]); else if (c.actors[i]) { this.give(c.actors[i]); c.actors[i] = null; } }
     }
     list.sort((a, b) => a[0] - b[0]); this.shown = Math.min(list.length, this.max);
     for (let k = this.max; k < list.length; k++) { const [, o, i] = list[k]; if (i < 0) this.release(o); else if (o.actors[i]) { this.give(o.actors[i]); o.actors[i] = null; } }

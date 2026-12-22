@@ -112,7 +112,7 @@ export class World {
 
   // Empurra um círculo (x,z,r) para fora dos colisores. Retorna a posição corrigida.
   resolve(x, z, r, me = null) {
-    for (const b of this.movers) {
+    if (me !== 'nav') for (const b of this.movers) {
       if (b.owner === me) continue; const dx = x - b.x, dz = z - b.z, min = r + b.r; if (dx > min || dx < -min || dz > min || dz < -min) continue;
       const d = Math.hypot(dx, dz); if (d < min && d > 1e-4) { x = b.x + dx / d * min; z = b.z + dz / d * min; }
     }
