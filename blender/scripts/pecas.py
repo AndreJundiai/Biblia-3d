@@ -140,7 +140,7 @@ class Obra(C.Malha):
         r2 = r if r2 is None else r2
         d = b - a
         q = Vector((0, 1, 0)).rotation_difference(d.normalized()).to_matrix().to_4x4()
-        n = 5 if self.n else lados
+        n = min(5, lados) if self.n else lados
         V, uv = [], []
         t = MATERIAIS[mat][0]
         esc = 1 / TAMANHO[t] if t else 1

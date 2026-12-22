@@ -135,9 +135,9 @@ def barraca(o):
     o.pano('Pano', (-1.70, 2.14, .92), (3.4, 0, 0), (0, -.30, .02), (5.5, .03), (22, 3))
     for i, x in enumerate((-1.05, -.35, .35, 1.05)):
         o.caixa('Palha', (.58, .10, .74), (x, .87, .02), rot=(12, 0, 0), chanfro=.02)
-        for k in range(20):
-            r = .055 + .012 * (k * 7 % 3)
-            o.bola('Fruta', (r,) * 3, (x - .21 + (k % 5) * .105, .97 - (k // 5 - 1.5) * .032, -.25 + k // 5 * .17), 7, FRUTAS[i])
+        for k in range(0, 20, 2 if o.n else 1):
+            r = (.055 + .012 * (k * 7 % 3)) * (1.3 if o.n else 1)
+            o.bola('Fruta', (r,) * 3, (x - .21 + (k % 5) * .105, .97 - (k // 5 - 1.5) * .032, -.25 + k // 5 * .17), 6, FRUTAS[i])
 
 
 def moinho(o):
@@ -163,10 +163,12 @@ def tear(o):
     for y, z in ((1.88, -.09), (.35, .10)):
         o.pau('Madeira', (-.78, y, z), (.78, y, z), .032, lados=8)
     o.pano('Pano', (-.54, 1.84, -.05), (1.08, 0, 0), (0, -.75, .10), (2, .006), (8, 3))
-    for i in range(19):
+    passo = 3 if o.n else 1   # de longe, um fio a cada três, mais grosso, e sem os pesos
+    for i in range(0, 19, passo):
         x = -.52 + i * .058
-        o.pau('Corda', (x, 1.10, .05), (x, .28, .14), .004, lados=4)
-        o.bola('Barro', (.026, .032, .026), (x, .26, .14), 6)
+        o.pau('Corda', (x, 1.10, .05), (x, .28, .14), .004 * passo, lados=3 if o.n else 4)
+        if not o.n:
+            o.bola('Barro', (.026, .032, .026), (x, .26, .14), 6)
 
 
 def rede(o):
@@ -177,7 +179,7 @@ def rede(o):
     for i in range(n + 1):
         x = -1.35 + 2.7 * i / n
         o.pau('Corda', (x, 1.54, .03), (x + .10 * math.sin(i), .30 + .1 * math.sin(i * 1.3), .22), .005, lados=3)
-    for j in range(8):
+    for j in range(0, 8, 2 if o.n else 1):
         y = 1.40 - j * .15
         o.tubo('Corda', [(-1.35 + 2.7 * i / 6, y - .05 * math.sin(i * 1.7), .04 + j * .024) for i in range(7)], .005, 3)
 

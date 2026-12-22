@@ -77,7 +77,10 @@ export class Routine {
     if (t.phase === 'go') {
       if (t.fail) { this.release(i); return true; } if (t.wait || !t.path) return true;
       let p = t.path[t.k]; while (p && Math.hypot(p[0] - c.px[i], p[1] - c.pz[i]) < (t.k < t.path.length - 1 ? 0.7 : Math.min(1.7, 0.28 + (t.late ?? 0) * 0.35))) p = t.path[++t.k];
-      if (p) { c.tx[i] = p[0]; c.tz[i] = p[1]; t.go = (t.go ?? 0) + dt; if (t.k === t.path.length - 1 && Math.hypot(p[0] - c.px[i], p[1] - c.pz[i]) < 2) t.late = (t.late ?? 0) + dt; if (t.go > 4 + 3 * t.path.length && c.r() < dt) { const d = Math.hypot(p[0] - (t.lx ?? 1e9), p[1] - (t.lz ?? 0)); t.lx = p[0]; t.lz = p[1]; if (d < 0.1) this.route(i); t.go = 0; } return false; }
+      if (p) { // quem não avança (foi empurrado para trás de uma quina, por exemplo) recalcula; se não adianta, muda de ideia
+        const m = Math.hypot(c.px[i] - (t.sx ?? 1e9), c.pz[i] - (t.sz ?? 0)); t.sit = (t.sit ?? 0) + dt; if (m > 0.35) { t.sx = c.px[i]; t.sz = c.pz[i]; t.sit = 0; }
+        if (t.sit > 1.6) { t.sit = 0; if ((t.tries = (t.tries ?? 0) + 1) > 3) { this.release(i); return true; } this.route(i); return true; }
+        c.tx[i] = p[0]; c.tz[i] = p[1]; t.go = (t.go ?? 0) + dt; if (t.k === t.path.length - 1 && Math.hypot(p[0] - c.px[i], p[1] - c.pz[i]) < 2) t.late = (t.late ?? 0) + dt; return false; }
       t.phase = 'turn'; t.s = 0;
     }
     if (t.phase === 'turn') { // vira-se para o lugar e, no banco, senta
