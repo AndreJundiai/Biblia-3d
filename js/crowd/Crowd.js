@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { materials, PIGMENTS, SKIN_TONES } from '../world/Materials.js';
 import { HumanoidSet, POSE, HAND, COVER } from '../characters/Humanoid.js';
 import { rng } from '../core/Noise.js';
+import { cast } from '../characters/People.js';
 
 export const STATE = { WANDER: 0, GATHER: 1, FLEE: 2, IDLE: 3, FOLLOW: 4, PATROL: 5, CHASE: 6, KNEEL: 7, DOWN: 8, GONE: 9 };
 export const KIND = { CIVIL: 0, GUARD: 1, RIOTER: 2, BANDIT: 3 };
@@ -74,7 +75,7 @@ export class Crowd {
     else {
       const face = q < 0.42 ? 'woman' : q < 0.58 ? 'youth' : q < 0.7 ? 'elder' : 'man';
       const covered = face === 'woman' || this.r() < 0.55;
-      look = { robe: pick(this.palette), skin, face, hood: k === 2 ? 0xa82a1c : pick(this.palette), cover: covered || k === 2 ? undefined : COVER.NONE, long: face !== 'youth' && this.r() < 0.85, mantle: this.r() < 0.45, hand: face === 'elder' ? HAND.STAFF : HAND.NONE };
+      look = { tone: 0.86 + this.r() * 0.22, robe: pick(this.palette), skin, face, hood: k === 2 ? 0xa82a1c : pick(this.palette), cover: covered || k === 2 ? undefined : COVER.NONE, long: face !== 'youth' && this.r() < 0.85, mantle: this.r() < 0.45, hand: face === 'elder' ? HAND.STAFF : HAND.NONE };
     }
     this.looks[i] = look;
     this.set.setLook(i, look);
@@ -255,6 +256,8 @@ export class Crowd {
         pose = POSE.STRIKE; k = 1 - Math.max(0, this.strike[i]) / STRIKE_TIME;
         if (before > STRIKE_TIME * 0.5 && this.strike[i] <= STRIKE_TIME * 0.5 && dist < 2.3) this.onStrike?.(i);
       }
+      const act = this.actors?.[i];
+      if (act) { this.dress(i, act, dt, v, pose, st, y); d.position.set(0, -500, 0); d.rotation.set(0, 0, 0); d.scale.setScalar(0.001); d.updateMatrix(); this.set.mesh.setMatrixAt(i, d.matrix); if (this.palms) { d.position.set(this.px[i], y, this.pz[i]); d.rotation.set(0, this.heading[i], Math.sin(t * 3.5 + this.phase[i]) * 0.1); d.scale.setScalar(1); d.updateMatrix(); this.palms.setMatrixAt(i, d.matrix); } continue; }
       this.set.setAnim(i, this.phase[i], amp, pose, k);
       const f = this.fall[i];
       d.position.set(this.px[i], y + f * 0.18, this.pz[i]);
@@ -267,4 +270,19 @@ export class Crowd {
     this.set.flush();
     if (this.palms) this.palms.instanceMatrix.needsUpdate = true;
   }
+
+  // Passa o estado do agente para o modelo completo que está no lugar dele
+  dress(i, a, dt, v, pose, st, y) {
+    const r = a.root, near = a.dist < 11;
+    r.position.set(this.px[i], y, this.pz[i]); r.rotation.y = this.heading[i]; r.scale.setScalar(this.size[i]);
+    a.skip = (a.skip ?? 0) + dt;
+    if (a.dist > 24 && (cast.frame + i) % 2) return;                 // longe: metade das atualizações
+    dt = a.skip; a.skip = 0;
+    if (this.strike[i] > 0 && !a.hitting) { a.hitting = true; a.play(v > 0.6 ? 'strike_alto' : 'strike', { speed: 0.55 / STRIKE_TIME, upper: v > 0.6 }); } else if (this.strike[i] <= 0) a.hitting = false;
+    const turn = (this.heading[i] - (a.h0 ?? this.heading[i])); a.h0 = this.heading[i];
+    const s = AS; s.v = v; s.pose = this.strike[i] > 0 ? POSE.NORMAL : pose; s.down = st === STATE.DOWN; s.flee = st === STATE.FLEE && i % 2 === 0; s.turn = Math.atan2(Math.sin(turn), Math.cos(turn)) / Math.max(dt, 1e-3); s.size = this.size[i]; s.idle = this.idle?.[i] || undefined; s.carry = !!this.looks[i].jar;
+    const f = this.world.focus; a.lookAt = near && f && pose !== POSE.KNEEL && Math.hypot(f.x - this.px[i], f.z - this.pz[i]) < 4.5 ? (a.eye ||= new THREE.Vector3()).set(f.x, f.y + 1.6, f.z) : null;
+    a.update(dt, s); a.late(dt, { near, ground: near && !s.down ? cast.groundFn(this.world) : null, swing: this.strike[i] > 0 });
+  }
 }
+const AS = { dir: 1 };

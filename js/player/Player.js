@@ -2,6 +2,7 @@
 // montarias (jumento, cavalo, camelo), barco, furtividade e câmera que desvia de paredes.
 import * as THREE from 'three';
 import { makeFigure, POSE, HAND, COVER } from '../characters/Humanoid.js';
+import { cast } from '../characters/People.js';
 import { clamp } from '../core/Noise.js';
 
 const STEP = 0.75;     // desnível máximo escalável por passo
@@ -41,7 +42,9 @@ export class Player {
     // A Testemunha: rosto jovem, sem barba, pele morena clara, túnica curta e cajado de viajante
     this.model = makeFigure({ robe: 0x8a6a48, skin: 0xc4906a, hood: 0x5d6b8a, face: 'youth', cover: COVER.NONE, mantle: 1, hand: HAND.STAFF });
     this.anim = this.model.userData.human;
-    this.anim.auto = false;
+    this.anim.auto = false; this.anim.solo = true;
+    this.actor = null;        // modelo completo, quando os arquivos terminam de carregar
+    this.boardT = 0;          // subindo ou descendo de montaria/carro
     this.model.rotation.order = 'YXZ';
     scene.add(this.model);
     this.camTarget = new THREE.Vector3();
@@ -81,7 +84,23 @@ export class Player {
     this.dist = 6;
   }
 
+  // Transição animada entre o chão e o assento: o corpo vai de onde estava até o lugar novo
+  board(clip, time) {
+    if (!this.actor) return;
+    this.boardFrom = this.model.position.clone(); this.boardH = this.model.rotation.y;
+    this.boardLen = this.boardT = time;
+    this.actor.play(clip, { speed: (this.actor.action(clip)?.getClip().duration ?? time) / time });
+  }
+  settle(dt) {
+    if (this.boardT <= 0) return;
+    this.boardT = Math.max(0, this.boardT - dt);
+    const m = this.model, k = 1 - this.boardT / this.boardLen, e = k * k * (3 - 2 * k), up = Math.sin(k * Math.PI) * 0.22;
+    m.position.set(this.boardFrom.x + (m.position.x - this.boardFrom.x) * e, this.boardFrom.y + (m.position.y - this.boardFrom.y) * e + up, this.boardFrom.z + (m.position.z - this.boardFrom.z) * e);
+    m.rotation.y = this.boardH + wrap(m.rotation.y - this.boardH) * Math.min(1, e * 1.6);
+  }
+
   ride(animal) {
+    this.board('mount', 0.75);
     this.mount = animal;
     animal.graze = 0;
     this.pos.copy(animal.pos);
@@ -93,6 +112,8 @@ export class Player {
   dismount() {
     const a = this.mount;
     if (!a) return;
+    const fast = a.speed > 5;
+    if (!fast) this.board('dismount', 0.6);
     this.mount = null;
     a.speed = 0;
     // Desce pelo lado livre
@@ -107,6 +128,7 @@ export class Player {
   attack() {
     if (this.strikeT > 0 || this.stun > 0 || this.boat || this.mount || this.frozen) return false;
     this.strikeT = STRIKE; this.struck = false;
+    this.actor?.play(this.speedNow > 1.2 ? 'strike_alto' : 'strike', { upper: this.speedNow > 1.2 });
     return true;
   }
 
@@ -114,7 +136,7 @@ export class Player {
   hurt(dir, force = 3) {
     this.knock.set(Math.sin(dir) * force, 0, Math.cos(dir) * force);
     this.shake = Math.max(this.shake, 0.35);
-    if (force > 5) { this.dismount(); this.stun = 1.6; }
+    if (force > 5) { this.dismount(); this.stun = 1.6; } else if (!this.mount && this.strikeT <= 0) this.actor?.play('hit', { upper: this.speedNow > 1.2 });
   }
 
   update(dt, t) {
@@ -168,7 +190,7 @@ export class Player {
 
   updateWalk(dt) {
     const inp = this.input;
-    const mv = this.stun > 0 ? { x: 0, y: 0 } : inp.moveVector();
+    const mv = this.stun > 0 || this.boardT > 0.15 ? { x: 0, y: 0 } : inp.moveVector();
     const crouch = inp.crouching();
     const run = inp.running() && !crouch;
     const slow = this.strikeT > 0 ? 0.45 : 1;
@@ -176,16 +198,16 @@ export class Player {
     // Direção relativa à câmera
     const fx = -Math.sin(this.yaw), fz = -Math.cos(this.yaw), rx = -fz, rz = fx;
     const dx = (fx * mv.y + rx * mv.x) * speed, dz = (fz * mv.y + rz * mv.x) * speed;
-    const acc = Math.min(1, dt * (this.air ? 2.5 : 10));
-    this.vel.x += (dx - this.vel.x) * acc;
-    this.vel.z += (dz - this.vel.z) * acc;
+    const gain = Math.hypot(dx, dz) > Math.hypot(this.vel.x, this.vel.z), rate = (this.air ? 6 : gain ? (run ? 13 : 16) : 22) * dt;
+    const ex = dx - this.vel.x, ez = dz - this.vel.z, el = Math.hypot(ex, ez), q = el > 1e-4 ? Math.min(1, Math.max(rate / el, this.air ? 0 : dt * 6)) : 0;
+    this.vel.x += ex * q; this.vel.z += ez * q;
     this.knock.multiplyScalar(Math.exp(-dt * 5));
     const g = this.slide(this.pos.x + (this.vel.x + this.knock.x) * dt, this.pos.z + (this.vel.z + this.knock.z) * dt, RADIUS);
     this.gravity(g, dt, inp.hit(' ') && this.stun <= 0 && !crouch ? 6.6 : 0);
 
     const hv = Math.hypot(this.vel.x, this.vel.z);
     if (this.strikeT > 0 && mv.x === 0 && mv.y === 0) this.heading += wrap(this.yaw + Math.PI - this.heading) * Math.min(1, dt * 14);
-    else if (hv > 0.2) this.heading += wrap(Math.atan2(this.vel.x, this.vel.z) - this.heading) * Math.min(1, dt * 12);
+    else if (hv > 0.2) { const w = wrap(Math.atan2(this.vel.x, this.vel.z) - this.heading), r = (hv > 4 ? 7 : 10) * dt; this.heading += Math.max(-r, Math.min(r, w * Math.min(1, dt * 14))); }
     this.crouching = crouch;
     this.moving = hv > 0.3;
     this.speedNow = hv;
@@ -223,7 +245,29 @@ export class Player {
     this.moving = a.speed > 0.3; this.speedNow = Math.abs(a.speed); this.crouching = false;
   }
 
+  // Veste o modelo completo assim que ele carrega
+  dress() {
+    if (this.actor || !cast.ready) return;
+    this.actor = cast.make('jovem', { robe: 0xc9b48a, hood: 0x3d5488, hand: HAND.STAFF, tone: 1 });
+    this.actor.fresh = true; this.model.add(this.actor.root); this.anim.set.mesh.visible = false;
+  }
+  pose3d(dt) {
+    const a = this.actor, m = this.model, s = this.st ||= { size: 1 };
+    const seated = !!this.mount;
+    s.v = seated || this.boat || this.frozen ? 0 : this.moving ? this.speedNow : 0;
+    s.dir = 1; s.pose = this.boat ? (this.pose ?? POSE.NORMAL) : seated ? POSE.RIDE : this.strikeT > 0 ? POSE.NORMAL : this.pose ?? POSE.NORMAL;
+    s.air = this.air && !seated && !this.boat && this.boardT <= 0 && this.pos.y - this.world.heightAt(this.pos.x, this.pos.z) > 0.12; s.vy = this.vy; s.crouch = !!this.crouching && !seated; s.down = this.stun > 0.4 && !seated;
+    s.gallop = seated ? clamp((this.mount.speed - this.mount.spec.trot) / (this.mount.spec.trot * 0.5), 0, 1) : 0; s.beat = seated ? this.mount.phase : null;
+    const dh = wrap(this.heading - (this.h0 ?? this.heading)); this.h0 = this.heading; s.turn = dt > 0 ? dh / dt : 0;
+    a.lookAt = this.lookTarget ?? null; a.setLod(0);
+    m.updateMatrixWorld(true);
+    a.update(dt, s);
+    const flat = !seated && !this.boat && !s.air && !s.down && this.boardT <= 0;
+    a.late(dt, { near: true, ground: flat ? this.ground ||= (x, z) => this.world.heightAt(x, z) : null, swing: this.strikeT > 0 });
+  }
+
   animate(dt) {
+    this.dress();
     const m = this.model, h = this.anim, a = this.mount;
     if (a) {
       const bob = Math.abs(Math.sin(a.phase)) * 0.05 * Math.min(1, a.speed / 1.6);
@@ -234,6 +278,7 @@ export class Player {
       h.pose = this.strikeT > 0 ? POSE.STRIKE : POSE.RIDE; h.amp = 0; h.phase = a.phase;
       if (h.pose === POSE.STRIKE) h.pose = POSE.RIDE;
       h.k = 0;
+      if (this.actor) { m.rotation.x = -a.tilt * 0.5; m.position.y += 0.02; this.settle(dt); this.pose3d(dt); }
       return;
     }
     const v = this.moving ? this.speedNow : 0;
@@ -249,6 +294,7 @@ export class Player {
     h.phase = this.phase; h.amp = this.amp;
     h.pose = this.strikeT > 0 ? POSE.STRIKE : (this.pose ?? POSE.NORMAL);
     h.k = this.strikeT > 0 ? 1 - this.strikeT / STRIKE : 0;
+    if (this.actor) { m.position.copy(this.pos); m.rotation.set(0, this.heading, 0); m.scale.setScalar(1); this.settle(dt); this.pose3d(dt); }
   }
 
   updateBoat(dt, t) {
@@ -276,6 +322,7 @@ export class Player {
     this.model.scale.set(1, 1, 1);
     this.anim.pose = POSE.NORMAL; this.anim.amp = 0; this.anim.k = 0;
     this.speedNow = Math.abs(this.boatSpeed);
+    this.dress(); if (this.actor) this.pose3d(dt);
     if (b.userData.sail) b.userData.sail.scale.x = 1 + Math.sin(t * 3) * 0.05;
   }
 

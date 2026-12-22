@@ -55,6 +55,10 @@ def principal():
             ruins.append(f'{k}: {e}')
     if cl.lista:
         grava(cl, saida=os.path.join(C.ASSETS, 'animations', 'mixamo.glb'))
+        import optimize_models
+        optimize_models.tudo(['mixamo'])
+        with open(os.path.join(C.ASSETS, 'animations', 'indice.json'), 'w') as f:  # avisa o jogo
+            f.write('{"mixamo": true}\n')
     if ruins:
         print('NÃO IMPORTADOS:\n  ' + '\n  '.join(ruins))
         return 1

@@ -4,7 +4,10 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
-export const POSE = { NORMAL: 0, KNEEL: 1, RIDE: 2, STRIKE: 3, TALK: 4, PRAISE: 6 };
+export const POSE = { NORMAL: 0, KNEEL: 1, RIDE: 2, STRIKE: 3, TALK: 4, PRAISE: 6, SIT: 10, DRIVE: 11, DRIVE_STAND: 12, READ: 13, WORK: 14, SIT_GROUND: 15, ROW: 16, POINT: 17, WAVE: 18, LOOK: 19, LIE: 20, STARTLE: 21 };
+// A figura instanciada só conhece as posturas até 6: as outras viram a mais parecida
+const NEAR_POSE = { 10: 2, 11: 2, 12: 4, 13: 4, 14: 1, 15: 1, 16: 2, 17: 4, 18: 4, 19: 0, 20: 0, 21: 6 };
+export const figures = new Set();   // figuras avulsas vivas (o elenco de People.js as veste com modelos completos)
 export const FACES = ['man', 'woman', 'roman', 'youth', 'elder'];
 export const COVER = { NONE: 0, VEIL: 1, TURBAN: 2, HELMET: 3 };
 export const HAND = { NONE: 0, STAFF: 1, SPEAR: 2 };
@@ -319,7 +322,7 @@ export class HumanoidSet {
     this.gear.setXYZW(i, cover, long ? 1 : 0, armor ? HAND.SPEAR : hand, glow); this.gear.needsUpdate = true;
     this.look.setXYZW(i, Math.max(0, FACES.indexOf(face)), mantle ? 1 : 0, Math.random(), Math.random()); this.look.needsUpdate = true;
   }
-  setAnim(i, phase, amp, pose = 0, k = 0) { this.anim.setXYZW(i, phase, amp, pose, k); }
+  setAnim(i, phase, amp, pose = 0, k = 0) { this.anim.setXYZW(i, phase, amp, NEAR_POSE[pose] ?? pose, k); }
   flush() { this.anim.needsUpdate = true; this.mesh.instanceMatrix.needsUpdate = true; }
 }
 
@@ -332,7 +335,8 @@ export function makeFigure(opts = {}) {
   set.mesh.frustumCulled = false;
   g.add(set.mesh);
   g.scale.setScalar(opts.scale ?? 1);
-  const st = g.userData.human = { set, auto: true, pose: 0, k: 0, phase: Math.random() * 6, amp: 0 };
+  const st = g.userData.human = { set, auto: true, pose: 0, k: 0, phase: Math.random() * 6, amp: 0, look: opts, id: Math.round((opts.robe ?? 0) * 7 + (opts.skin ?? 0)) % 97, glow: opts.glow ?? 0 };
+  figures.add(g);
   const last = new THREE.Vector3(NaN), now = new THREE.Vector3();
   let t0 = 0;
   set.mesh.onBeforeRender = () => {

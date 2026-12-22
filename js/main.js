@@ -14,6 +14,7 @@ import { Player } from './player/Player.js';
 import { Dialogue } from './dialogue/Dialogue.js';
 import { AudioEngine } from './audio/AudioEngine.js';
 import { humanTime } from './characters/Humanoid.js';
+import { cast, AMOUNT } from './characters/People.js';
 import { emitter, lightBeam } from './vfx/Particles.js';
 import { CODEX, LETTERS } from './data/codex.js';
 import { drawMap, mapHitTest } from './ui/MapView.js';
@@ -80,7 +81,7 @@ function applyQuality() {
   renderer.setPixelRatio(hi ? Math.min(devicePixelRatio, 2) : Math.min(devicePixelRatio, 1));
   renderer.shadowMap.enabled = true;
   env.sun.shadow.mapSize.set(hi ? 4096 : 1024, hi ? 4096 : 1024);
-  world.grassScale = hi ? 1 : 0.35;
+  world.grassScale = hi ? 1 : 0.35; cast.max = AMOUNT[quality] ?? AMOUNT.alta;
   grade.uniforms.uGrain.value = hi ? 0.035 : 0;
   if (env.sun.shadow.map) { env.sun.shadow.map.dispose(); env.sun.shadow.map = null; }
   document.getElementById('quality-label').textContent = hi ? 'Alta' : 'Baixa';
@@ -223,6 +224,7 @@ async function loadRegion(id, { white = false } = {}) {
   player.boat = null; player.dismount();
   $('#loading-tip').textContent = r.id === 'terra' ? 'Preparando a terra…' : '';
   await sleep(30);
+  cast.reset();
   world.clear();
   rain.amount = 0;
   env.configure(r.env);
@@ -462,6 +464,7 @@ function tick(fixed) {
       player.update(dt, elapsed);
       (world.focus ||= new THREE.Vector3()).copy(player.pos);
       world.update(dt, elapsed);
+      cast.update(dt, world, camera, player);
       dialogue.update();
       // Interação
       if (!ctx.busy()) {
@@ -496,7 +499,7 @@ function tick(fixed) {
     const t = elapsed * 0.05;
     camera.position.set(Math.sin(t) * 60, 30, Math.cos(t) * 60);
     camera.lookAt(0, 8, 0);
-    world.update(dt, elapsed);
+    world.update(dt, elapsed); cast.update(dt, world, camera);
     env.update(dt, new THREE.Vector3());
   } else if (!dialogue.active) {
     if (input.pressed.has('escape')) closePanels();
@@ -517,6 +520,7 @@ addEventListener('keydown', e => {
 });
 
 // ------------------------------------------------------------------ Boot
+const people = cast.load().catch(e => console.warn('Modelos do Blender não carregaram; seguindo com as figuras simples.', e));
 (async function boot() {
   // Cena de fundo para a tela título: Galileia ao entardecer
   current = null;
@@ -535,4 +539,4 @@ addEventListener('keydown', e => {
   if (q && REGION_BY_ID[q]) { state.load(); state.unlockRegion(q); startGame(); loadRegion(q); }
 })();
 
-window.__game = { turbo: n => { turbo = n; }, renderer, input, dialogue, state, world, player, env, ctx, loadRegion, REGIONS, start: id => { startGame(); return loadRegion(id); } };
+window.__game = { cast, turbo: n => { turbo = n; }, renderer, input, dialogue, state, world, player, env, ctx, loadRegion, REGIONS, start: id => { startGame(); return loadRegion(id); } };
