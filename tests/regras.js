@@ -17,7 +17,7 @@ const only=process.argv.slice(2);
   const S=()=>ev(()=>{const s=__game.ctx.sandbox;return{money:s.save.money,hp:Math.round(s.health),stars:s.stars,job:s.job&&s.job.title,tried:Object.keys(s.save.tried)}});
   const tests={
     andar:async()=>{const a=await ev(()=>__game.player.pos.toArray());await p.keyboard.down('w');await w(500);await p.keyboard.up('w');const c=await ev(()=>__game.player.pos.toArray());return Math.hypot(a[0]-c[0],a[2]-c[2])>2},
-    pular:async()=>{await p.keyboard.press(' ');return until('__game.player.air',1500)},
+    pular:async()=>{await ev(()=>{const o=__game.player.update;__game.player.update=function(...a){o.apply(this,a);window.pulou||=this.air}});await p.keyboard.press(' ');return until('window.pulou',5000)},
     montar:async()=>{const o=await ev(()=>{const o=__game.ctx.sandbox.own.pos;return[o.x,o.z]});await tp(o[0]+1.5,o[1]);await w(100);await p.keyboard.press('f');await w(200);const m=await ev(()=>!!__game.player.mount);await p.keyboard.down('Shift');await p.keyboard.down('w');await w(700);const v=await ev(()=>__game.player.mount.speed);await p.keyboard.up('w');await p.keyboard.up('Shift');await p.keyboard.press('f');await w(200);return m&&v>4&&await ev(()=>!__game.player.mount)},
     assobiar:async()=>{await tp(20,470);await ev(()=>__game.ctx.sandbox.placeOwn(-300,0));await p.keyboard.press('h');return until(()=>{const s=__game.ctx.sandbox;return Math.hypot(s.own.pos.x-__game.player.pos.x,s.own.pos.z-__game.player.pos.z)<6},8000)},
     pao:async()=>{await ev(()=>{__game.ctx.sandbox.health=30});const m=(await S()).money;await goPoi('pao-belem');const s=await S();return s.money===m-1&&s.hp>=70},

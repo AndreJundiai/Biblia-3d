@@ -18,7 +18,9 @@ mantém a mesma divisão de módulos, para que o design e os dados possam ser le
 | `NT_CrowdAI`: Mass Entity + State Trees | Estrutura de arrays (SoA), `InstancedMesh`, hash espacial para separação, estados WANDER/GATHER/KNEEL/FLEE/PATROL/CHASE, cone de visão para furtividade | `js/crowd/Crowd.js` |
 | `NT_DialogueAndLore` | Diálogos com `r: 'Mt 5:3'`, escolhas que alteram virtudes e flags, desbloqueio do códice | `js/dialogue/Dialogue.js`, `js/data/codex.js` |
 | `NT_ApocalypseVFX`: Niagara, volumétricos, Chaos | Emissores de partículas em shader, trilhas de cometa, feixes de luz com fresnel, bloom (UnrealBloomPass), tremor de câmera | `js/vfx/Particles.js`, `js/regions/visao.js` |
-| MetaHumans + Chaos Cloth | Corpo articulado com rosto, cabelo, barba e roupas variados, animado no vertex shader por instância | `js/characters/Humanoid.js` |
+| MetaHumans + Chaos Cloth | Pessoas do Blender com esqueleto e mistura de clipes; de longe, figura leve instanciada | `js/characters/People.js`, `js/characters/Humanoid.js` |
+| Chaos Vehicles | Física própria a 120 passos por segundo: tração animal, atrito por piso, ladeira, derrapagem, dano | `js/vehicles/physics.js`, `Cart.js`, `Traffic.js` |
+| NavMesh | Grade com A* sob demanda e orçamento por quadro; rotina por hora | `js/crowd/Nav.js`, `js/crowd/Routine.js` |
 | MetaSounds | WebAudio: drone modal, lira Karplus-Strong, reverb de convolução, ruído filtrado para vento/ondas/multidão, shofar | `js/audio/AudioEngine.js` |
 
 ## Mundo aberto (`js/regions/terra.js` + `js/sandbox/`)
@@ -36,7 +38,7 @@ mantém a mesma divisão de módulos, para que o design e os dados possam ser le
 - Multidões em poucos draw calls (`HumanoidSet`, `InstancedMesh` com atributos por pessoa).
 - Pedras e props repetidos instanciados; colisão 2.5D barata (caixas giradas, círculos, plataformas, rampas).
 - `renderer.compile()` antes de revelar a região, para evitar engasgos de compilação de shader.
-- Qualidade Alta/Baixa (pixel ratio, resolução de sombra, bloom) no menu de pausa; padrão Baixa em telas touch.
+- Quatro níveis de qualidade no menu de pausa; padrão Baixa em telas touch. Medidas em `performance.md`.
 
 ## Como adicionar uma região
 

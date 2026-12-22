@@ -130,7 +130,7 @@ export class Animal {
     this.mesh.setMatrixAt(0, new THREE.Matrix4());
     this.mesh.customDepthMaterial = depth;
     this.mesh.castShadow = this.mesh.receiveShadow = true;
-    this.mesh.frustumCulled = false;
+    this.mesh.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, this.spec.back * 0.75, 0), this.spec.len + this.spec.back);
     this.group = new THREE.Group(); this.group.add(this.mesh);
     this.pos = this.group.position; this.pos.set(x, world.heightAt(x, z), z);
     this.heading = heading; this.speed = 0; this.phase = Math.random() * 6; this.grazeT = Math.random() * 10; this.graze = 0;

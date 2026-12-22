@@ -28,7 +28,7 @@ export default {
     world.bounds = HALF - 62; world.lookSensitivity = 1;
     world.setTerrain(terraHeight);
     buildTerrainMesh(world);
-    const water = new Water({ size: 3600, level: 0, color: 0x2b6470, segments: 220 });
+    const water = new Water({ size: 5200, level: 0, color: 0x2b6470, segments: 128, follow: true });
     water.uniforms.uAmp.value = 0.16;
     world.water = water; world.add(water.mesh);
     buildTowns(world);

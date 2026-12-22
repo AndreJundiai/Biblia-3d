@@ -174,7 +174,7 @@ export class World {
       it.mesh.visible = on;
       if (on) { it.mesh.rotation.y += dt * 2; it.mesh.position.y = it.pos.y + (it.markerHeight ?? 2.6) + Math.sin(t * 2.5) * 0.12; }
     }
-    if (this.water) this.water.update(dt);
+    if (this.water) this.water.update(dt, this.focus);
     for (const c of this.crowds) c.update(dt, t);
     for (const fn of this.updaters) fn(dt, t);
   }

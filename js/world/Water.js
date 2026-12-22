@@ -11,11 +11,14 @@ const WAVES = [
 ];
 
 export class Water {
-  constructor({ size = 600, level = 0, color = 0x2a5560, segments = 180 }) {
+  constructor({ size = 600, level = 0, color = 0x2a5560, segments = 180, follow = false }) {
     this.level = level;
     this.uniforms = { uTime: { value: 0 }, uAmp: { value: 0.35 } };
     const geo = new THREE.PlaneGeometry(size, size, segments, segments);
     geo.rotateX(-Math.PI / 2);
+    // Mar aberto: malha densa perto de quem olha e larga ao longe; anda junto com a câmera (as ondas são calculadas no mundo)
+    if (follow) { const p = geo.attributes.position, h = size / 2, f = v => Math.sign(v) * h * (0.02 * Math.abs(v / h) + 0.98 * Math.abs(v / h) ** 3); for (let i = 0; i < p.count; i++) { p.setX(i, f(p.getX(i))); p.setZ(i, f(p.getZ(i))); } }
+    this.follow = follow;
     const mat = new THREE.MeshStandardMaterial({ color, roughness: 0.12, metalness: 0.1, transparent: true, opacity: 0.92 });
     mat.onBeforeCompile = shader => {
       shader.uniforms.uTime = this.uniforms.uTime;
@@ -42,6 +45,7 @@ export class Water {
           vec3 wp = (modelMatrix * vec4(position, 1.0)).xyz;
           vec3 disp = vec3(0.0); vec3 tng = vec3(1.0, 0.0, 0.0); vec3 bin = vec3(0.0, 0.0, 1.0);
           for (int i = 0; i < 4; i++) gerstner(WAVES[i], wp.xz, disp, tng, bin);
+          ${follow ? 'float calm = 1. - smoothstep(35., 150., length(position.xz)); disp *= calm; tng = mix(vec3(1., 0., 0.), tng, calm); bin = mix(vec3(0., 0., 1.), bin, calm);' : ''}
           vec3 objectNormal = normalize(cross(bin, tng));
           vCrest = disp.y;
           #ifdef USE_TANGENT
@@ -54,6 +58,7 @@ export class Water {
         .replace('#include <color_fragment>', `#include <color_fragment>
           diffuseColor.rgb = mix(diffuseColor.rgb * 0.75, vec3(0.85, 0.92, 0.95), smoothstep(0.35, 1.2, vCrest));`);
     };
+    mat.customProgramCacheKey = () => 'agua' + follow;
     this.mesh = new THREE.Mesh(geo, mat);
     this.mesh.position.y = level;
     this.mesh.receiveShadow = true;
@@ -73,5 +78,5 @@ export class Water {
     return this.level + y;
   }
 
-  update(dt) { this.uniforms.uTime.value += dt; }
+  update(dt, focus) { this.uniforms.uTime.value += dt; if (this.follow && focus) { this.mesh.position.x = Math.round(focus.x / 4) * 4; this.mesh.position.z = Math.round(focus.z / 4) * 4; } }
 }

@@ -51,7 +51,7 @@ export class Sandbox {
     const strike = c => i => this.damage(c.kind[i] === 1 ? TUNE.guardDamage : TUNE.banditDamage, c.px[i], c.pz[i], c.kind[i]);
     for (const id in TOWNS) {
       const t = TOWNS[id], R = t.R * 1.35;
-      const c = new Crowd(w, { count: Math.round(t.people * (w.grassScale > 0.6 ? 1 : 0.6)), guards: t.guards, area: { x: t.plaza[0], z: t.plaza[1], w: R, d: R }, seed: id.length * 13 + t.people, sleepR: 95, speed: 1.25, detail: 0.6 });
+      const c = new Crowd(w, { count: Math.round(t.people * (w.grassScale > 0.6 ? 1 : 0.6)), guards: t.guards, area: { x: t.plaza[0], z: t.plaza[1], w: R, d: R }, seed: id.length * 13 + t.people, sleepR: 95, speed: 1.25, detail: w.farPeople ?? 0.45 });
       c.town = id; c.onStrike = strike(c); this.crowds.push(c);
     }
     this.bandits = new Crowd(w, { count: 6, bandits: 6, area: { x: 172, z: 326, w: 56, d: 40 }, seed: 66, sleepR: 80, speed: 1.1, detail: 0.6 });

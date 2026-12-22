@@ -332,7 +332,7 @@ export function makeFigure(opts = {}) {
   const g = new THREE.Group(), set = new HumanoidSet(1, opts.detail ?? 1);
   set.setLook(0, opts);
   set.mesh.setMatrixAt(0, new THREE.Matrix4());
-  set.mesh.frustumCulled = false;
+  set.mesh.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.95, 0), 1.7);
   g.add(set.mesh);
   g.scale.setScalar(opts.scale ?? 1);
   const st = g.userData.human = { set, auto: true, pose: 0, k: 0, phase: Math.random() * 6, amp: 0, look: opts, id: Math.round((opts.robe ?? 0) * 7 + (opts.skin ?? 0)) % 97, glow: opts.glow ?? 0 };

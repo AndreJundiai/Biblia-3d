@@ -13,6 +13,8 @@ const { chromium } = require('playwright');
   await page.evaluate(()=>{const r=__game.renderer;r.compile=r.render=()=>{};__game.env.updateEnvMap=()=>{}});
   if (!startAt) await page.click('#btn-new');
   await page.waitForTimeout(4000); await page.evaluate(()=>__game.turbo(3));
+  // começando no meio, os capítulos anteriores contam como feitos
+  if (startAt) await page.evaluate(id => { const C = [['belem', 'belem_pastores', 'belem_gruta'], ['galileia', 'gal_pedro', 'gal_sermao', 'gal_tempestade'], ['jerusalem', 'jer_entrada', 'jer_templo', 'jer_golgota', 'jer_tumulo'], ['damasco', 'dam_luz', 'dam_ananias'], ['efeso', 'efe_priscila', 'efe_tumulto'], ['roma', 'rom_paulo', 'rom_entrega'], ['patmos', 'pat_joao', 'pat_visao'], ['visao', 'vis_trono', 'vis_selos']]; for (const c of C) { if (c[0] === id) break; c.slice(1).forEach(k => __game.state.complete(k)); } }, startAt);
   let lastRegion = '';
   const t0 = Date.now();
   while (Date.now() - t0 < (+process.env.LIMITE || 85000)) {

@@ -167,6 +167,7 @@ kbd { font-family: inherit; color: var(--gold); border: 1px solid var(--gold-dim
 #touch button { position: absolute; pointer-events: auto; width: 62px; height: 62px; border-radius: 50%; font-size: .74rem; padding: 0; user-select: none; -webkit-user-select: none; touch-action: none; }
 #touch-interact { right: 22px; bottom: 96px; } #touch-attack { right: 94px; bottom: 72px; } #touch-jump { right: 22px; bottom: 24px; } #touch-run { right: 166px; bottom: 24px; } #touch-run.on { border-color: var(--gold); background: rgba(150,105,35,.85); }
 #touch-mount { right: 22px; bottom: 168px; } #touch-call { right: 94px; bottom: 144px; }
+#touch-cam { right: 94px; bottom: 216px; display: none; } .driving #touch-cam { display: block; }
 #touch-attack, #touch-mount, #touch-call { display: none; } .open-world #touch-attack, .open-world #touch-mount, .open-world #touch-call { display: block; }
 @media (pointer: coarse), (max-width: 760px) {
   #radar { left: 12px; top: 12px; bottom: auto; width: 116px; } #minimap { width: 116px; height: 116px; } #place { float: none; text-align: left; margin-top: 2px; } #money { font-size: 1.05rem; }

@@ -97,7 +97,7 @@ function applyQuality() {
   renderer.setPixelRatio(Math.min(devicePixelRatio, q.scale));
   renderer.shadowMap.enabled = true;
   env.sun.shadow.mapSize.set(q.shadow, q.shadow);
-  world.grassScale = q.grass; world.detail = q.detail; world.lights = q.lights; cast.max = AMOUNT[quality]; anisotropy.value = Math.min(q.aniso, renderer.capabilities.getMaxAnisotropy());
+  world.grassScale = q.grass; world.detail = q.detail; world.lights = q.lights; world.farPeople = quality === 'baixa' ? 0.45 : 0.36; /* de perto entram os modelos do Blender */ cast.max = AMOUNT[quality]; anisotropy.value = Math.min(q.aniso, renderer.capabilities.getMaxAnisotropy());
   grade.uniforms.uGrain.value = q.grain; bloom.enabled = q.bloom > 0;
   for (const t of [composer.renderTarget1, composer.renderTarget2]) if (t.samples !== q.msaa) { t.samples = q.msaa; t.dispose(); }
   if (q.ao && !ao) {
@@ -454,7 +454,9 @@ function autoQuality(raw) {
   if (LEVELS.indexOf(quality) > 0) { quality = LEVELS[LEVELS.indexOf(quality) - 1]; applyQuality(); bloom.strength = current?.bloom ?? QUALITY[quality].bloom; toast('Qualidade reduzida para o jogo ficar mais fluido'); }
   else if (lagLevel < 2) { lagLevel++; renderer.setPixelRatio(Math.min(devicePixelRatio, 1) * (1 - lagLevel * 0.2)); composer.setPixelRatio(renderer.getPixelRatio()); bloom.enabled = false; }
 }
-let turbo = 0;
+let turbo = 0, shadowTick = 0, meter = null;
+// Mede o FPS de verdade nesta máquina: no console, `await __game.medir()` (10 s parado ou andando)
+async function medir(s = 10) { meter = []; await new Promise(r => setTimeout(r, s * 1000)); const m = meter.sort((a, b) => a - b); meter = null; const r = { qualidade: quality, fps: +(m.length / m.reduce((a, b) => a + b, 0)).toFixed(1), 'fps nos 5% piores': +(1 / m[Math.floor(m.length * 0.95)]).toFixed(1), resolucao: renderer.getDrawingBufferSize(new THREE.Vector2()).toArray().join('x') }; console.table(r); return r; }
 function frame() {
   requestAnimationFrame(frame);
   if (turbo) { for (let i = 0; i < turbo; i++) tick(1 / 30); return; } // testes automáticos: lógica sem desenhar
@@ -510,7 +512,8 @@ function tick(fixed) {
   }
   input.endFrame();
   grade.uniforms.uTime.value = elapsed % 100;
-  if (!fixed) { composer.writeBuffer = composer.renderTarget1; composer.readBuffer = composer.renderTarget2; composer.render(dt); }   // a cena sempre no alvo que tem profundidade
+  if (!fixed) { renderer.shadowMap.autoUpdate = quality !== 'baixa'; if (quality === 'baixa' && (shadowTick ^= 1)) renderer.shadowMap.needsUpdate = true;   // no nível baixo, sombras a cada dois quadros
+    meter?.push(raw); composer.writeBuffer = composer.renderTarget1; composer.readBuffer = composer.renderTarget2; composer.render(dt); }   // a cena sempre no alvo que tem profundidade
 }
 
 // Escape também fecha painéis quando o input do jogo está desabilitado
@@ -543,4 +546,4 @@ const people = cast.load().catch(e => console.warn('Modelos do Blender não carr
   if (q && REGION_BY_ID[q]) { state.load(); state.unlockRegion(q); startGame(); loadRegion(q); }
 })();
 
-window.__game = { cast, turbo: n => { turbo = n; env.quiet = n > 0; }, renderer, input, dialogue, state, world, player, env, ctx, loadRegion, REGIONS, start: id => { startGame(); return loadRegion(id); } };
+window.__game = { cast, medir, turbo: n => { turbo = n; env.quiet = n > 0; }, renderer, input, dialogue, state, world, player, env, ctx, loadRegion, REGIONS, start: id => { startGame(); return loadRegion(id); } };

@@ -111,11 +111,11 @@ export class Player {
     this.vel.set(0, 0, 0); this.air = false; this.vy = 0;
   }
 
-  drive(cart) {
+  drive(cart) { document.body.classList.add('driving');
     this.board('mount', 0.85); this.cart = cart; cart.held = true;
     this.heading = cart.heading; this.dist = Math.max(this.dist, 9); this.vel.set(0, 0, 0); this.air = false; this.vy = 0; this.strikeT = 0;
   }
-  leaveCart(anim = true) {
+  leaveCart(anim = true) { document.body.classList.remove('driving');
     const c = this.cart; if (!c) return;
     const fast = Math.abs(c.speed) > 4, s = Math.sin(c.heading), k = Math.cos(c.heading); if (anim && !fast) this.board('dismount', 0.7);
     this.cart = null; c.held = false; c.body.throttle = 0; this.headScale(1); this.dist = 6; if (!this.world) return;

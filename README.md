@@ -12,6 +12,8 @@ O jogo começa num mapa contínuo do século I, sem telas de carregamento entre 
 Belém, Jericó, Sicar, Nazaré, Cafarnaum, Cesareia, o Mar da Galileia e o Mar Morto. Ande para onde quiser:
 
 - **Montar** jumento, cavalo ou camelo; assobiar chama a sua montaria.
+- **Conduzir** biga, carroça, carro de bois e raeda: peso, ladeira, derrapagem, dano e conserto. Compre ou alugue com o carpinteiro.
+- **Moradores com rotina**: trabalham, conversam, compram, buscam água, sentam, leem, vão para casa à noite ou na chuva e fogem do perigo.
 - **Trabalhar**: entregas com prazo, pesca, vinha, corrida de cavalos, limpar a estrada de salteadores.
 - **Ajudar**: ovelha perdida, bom samaritano, esmolas, Zaqueu em Jericó.
 - **Suspeita**: golpear, furtar ou atropelar diante de testemunhas chama soldados, patrulhas e cavaleiros.
@@ -39,7 +41,7 @@ mapa do Mediterrâneo para revisitar regiões, salvamento automático (localStor
 áudio procedural (lira, drone modal, shofar, vento, ondas, multidão) e controles touch.
 
 **Controles:** `WASD` andar · mouse olhar · `Shift` correr · `Espaço` pular · clique/`Q` cajado · `C` agachar ·
-`F` montar · `H` assobiar · `E` interagir · `M` mapa · `J` códice · `X` desistir do trabalho · `Esc` pausa.
+`F` montar ou subir no carro · `V` câmera do condutor · `H` assobiar · `E` interagir · `M` mapa · `J` códice · `X` desistir do trabalho · `Esc` pausa.
 No celular há botões na tela.
 
 As falas bíblicas são **paráfrases** com a referência ao lado, para consulta na sua Bíblia.
@@ -49,7 +51,7 @@ Jesus é representado como uma presença luminosa, sem rosto detalhado.
 
 1. No GitHub: **Settings → Pages → Build and deployment → Source: _GitHub Actions_**.
 2. Faça push (ou rode o workflow **Deploy GitHub Pages** em *Actions → Run workflow*).
-   O workflow `.github/workflows/pages.yml` copia `index.html`, `css/` e `js/` e publica.
+   O workflow `.github/workflows/pages.yml` copia `index.html`, `css/`, `js/` e `assets/` e publica.
 3. Se o deploy for recusado por regra de ambiente, em **Settings → Environments → github-pages**
    permita o branch usado (ou faça merge para `main`).
 
@@ -64,6 +66,19 @@ python3 -m http.server 8000
 
 Atalhos de teste: `?regiao=efeso` abre direto numa região; `?todos` libera todos os capítulos no menu.
 
+## Modelos, animações e testes
+
+- [docs/blender.md](docs/blender.md): refazer ou editar os modelos · [docs/mixamo.md](docs/mixamo.md): trazer animações do Mixamo
+- [docs/assets.md](docs/assets.md): origem e licenças · [docs/performance.md](docs/performance.md): medidas e níveis de qualidade
+
+```bash
+node tests/fisica.mjs                       # física dos carros
+python3 blender/scripts/validate_assets.py  # modelos
+python3 -m http.server 8123 &               # os de baixo precisam do servidor e do Playwright
+node tests/moradores.js; node tests/carros.js; node tests/regras.js; node tests/celular.js; node tests/gravacao.js
+node tests/historia.js - damasco; node tests/historia.js damasco roma; node tests/historia.js roma
+```
+
 ## Arquitetura
 
 O código espelha os módulos definidos para a versão Unreal Engine 5 (veja `docs/ARQUITETURA.md`):
@@ -72,13 +87,14 @@ O código espelha os módulos definidos para a versão Unreal Engine 5 (veja `do
 js/
   core/        NT_Core            estado, save, entrada, ruído/PRNG
   world/       NT_WorldStreaming  céu/dia-noite, terreno, água, materiais, construtores, colisão 2.5D
-  crowd/       NT_CrowdAI         multidões instanciadas (SoA/ECS), hash espacial, máquina de estados
+  crowd/       NT_CrowdAI         multidões instanciadas (SoA/ECS), máquina de estados, rotina do dia (Routine), caminhos A* (Nav)
+  vehicles/    carros: física, montagem e tráfego
   dialogue/    NT_DialogueAndLore diálogos ramificados com Capítulo:Versículo
   data/        códice e epístolas
   vfx/         NT_ApocalypseVFX   partículas GPU, trilhas, feixes de luz
   audio/       MetaSounds-like    síntese procedural WebAudio
   player/      jogador, câmera orbital, barco
-  characters/  corpo humano articulado e animais, animados no vertex shader
+  characters/  pessoas do Blender com esqueleto (People), figura leve de longe e animais, animados no vertex shader
   sandbox/     mundo aberto: geografia, cidades, trabalhos, suspeita, HUD (valores em config.js)
   regions/     um módulo por região (build + objetivos + roteiro)
   ui/          mapa
