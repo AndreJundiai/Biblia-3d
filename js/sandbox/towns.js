@@ -158,7 +158,7 @@ export function buildTowns(world) {
     B.build(world);
   }
   const B = new Batch(); hippodrome(world, B); aqueduct(world, B); milestones(world, B, Sc); B.build(world);
-  if (Sc) { Sc.build(k => glowLot[k]); world.onUpdate(() => Sc.refresh()); }
+  if (Sc) { Sc.scale = world.detail ?? 1; Sc.build(k => glowLot[k]); world.onUpdate(() => Sc.refresh()); }
   drawHousesOnMap(mapHouses);
 }
 
@@ -177,7 +177,7 @@ function dressTown(world, S, id, t, info, placed, r, temple) {
       if (!free(x, z, Math.max(R, 0.3) * 0.7)) continue;
       const y = terraHeight(x, z);
       if (n === 'banco') { if (k) continue; const bx = d.x + side * 1.9 * c - 0.33 * s, bz = d.z - side * 1.9 * s - 0.33 * c; if (!free(bx, bz, 0.38) || !free(bx + 0.6 * c, bz - 0.6 * s, 0.38) || !free(bx - 0.6 * c, bz + 0.6 * s, 0.38)) continue; S.put('banco', bx, y, bz, d.rot, { near: 16, far: 90 }); world.addBoxCollider(bx, bz, 1.4, 0.3, d.rot, 0.5); for (const q of [-0.4, 0.4]) info.seats.push({ x: bx + q * c, z: bz - q * s, rot: d.rot, h: 0.47 }); continue; }
-      S.put(n, x, y, z, d.rot + (r() - 0.5) * 0.8, { tint: tint(), near: 15, far: 85, s: 0.92 + r() * 0.16 }); if (R > 0.25) world.addCircleCollider(x, z, R * 0.8);
+      S.put(n, x, y, z, d.rot + (r() - 0.5) * 0.8, { tint: [0xcdb98e, 0xb89a6a, 0xa8906c][k + (side > 0 ? 1 : 0)], near: 15, far: 85, s: 0.92 + r() * 0.16 }); if (R > 0.25) world.addCircleCollider(x, z, R * 0.8);
     }
   }
   // Barracas: mercadoria em volta e balança no balcão

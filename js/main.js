@@ -6,6 +6,10 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
+import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
+import { SMAAPass } from 'three/addons/postprocessing/SMAAPass.js';
+import { Rain } from './world/Rain.js';
+import { anisotropy } from './world/Materials.js';
 import { GameState } from './core/GameState.js';
 import { Input } from './core/Input.js';
 import { Environment } from './world/Environment.js';
@@ -47,11 +51,22 @@ renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 const store = { get: k => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch { /* sem armazenamento */ } } };
+// Níveis de qualidade. scale: resolução máxima · msaa: amostras · ao: oclusão ambiente · lights: tochas acesas ao mesmo tempo
+export const QUALITY = {
+  baixa: { label: 'Baixa', scale: 1, msaa: 0, shadow: 1024, grass: 0.35, bloom: 0, grain: 0, detail: 0.7, lights: 2, aniso: 1, rain: 1500 },
+  media: { label: 'Média', scale: 1.25, msaa: 2, shadow: 2048, grass: 0.65, bloom: 0.15, grain: 0.02, detail: 1, lights: 3, aniso: 4, rain: 3000 },
+  alta: { label: 'Alta', scale: 2, msaa: 4, shadow: 4096, grass: 1, bloom: 0.18, grain: 0.03, detail: 1.15, lights: 3, aniso: 8, rain: 5000 },
+  ultra: { label: 'Ultra', scale: 2, msaa: 4, shadow: 4096, grass: 1.25, bloom: 0.2, grain: 0.03, detail: 1.6, lights: 5, aniso: 16, rain: 5000, ao: true, smaa: true },
+};
+const LEVELS = Object.keys(QUALITY);
 let quality = store.get('testemunha-quality') || (matchMedia('(pointer: coarse)').matches ? 'baixa' : 'alta');
+if (!QUALITY[quality]) quality = 'alta';
 
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(60, 1, 0.1, 6000);
-const composer = new EffectComposer(renderer);
+const target = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: QUALITY[quality].msaa });
+const composer = new EffectComposer(renderer, target);
+let ao = null, smaa = null;                    // só no nível ultra
 composer.addPass(new RenderPass(scene, camera));
 const bloom = new UnrealBloomPass(new THREE.Vector2(512, 512), 0.2, 0.6, 0.85);
 composer.addPass(bloom);
@@ -78,14 +93,22 @@ const grade = new ShaderPass({
 composer.addPass(grade);
 
 function applyQuality() {
-  const hi = quality === 'alta';
-  renderer.setPixelRatio(hi ? Math.min(devicePixelRatio, 2) : Math.min(devicePixelRatio, 1));
+  const q = QUALITY[quality];
+  renderer.setPixelRatio(Math.min(devicePixelRatio, q.scale));
   renderer.shadowMap.enabled = true;
-  env.sun.shadow.mapSize.set(hi ? 4096 : 1024, hi ? 4096 : 1024);
-  world.grassScale = hi ? 1 : 0.35; cast.max = AMOUNT[quality] ?? AMOUNT.alta;
-  grade.uniforms.uGrain.value = hi ? 0.035 : 0;
+  env.sun.shadow.mapSize.set(q.shadow, q.shadow);
+  world.grassScale = q.grass; world.detail = q.detail; world.lights = q.lights; cast.max = AMOUNT[quality]; anisotropy.value = Math.min(q.aniso, renderer.capabilities.getMaxAnisotropy());
+  grade.uniforms.uGrain.value = q.grain; bloom.enabled = q.bloom > 0;
+  for (const t of [composer.renderTarget1, composer.renderTarget2]) if (t.samples !== q.msaa) { t.samples = q.msaa; t.dispose(); }
+  if (q.ao && !ao) {
+    // a profundidade da própria cena serve à oclusão: personagens e animais deformados na GPU ficam certos
+    const d = composer.renderTarget2.depthTexture = new THREE.DepthTexture(4, 4, THREE.UnsignedIntType); composer.renderTarget2.dispose();
+    ao = new GTAOPass(scene, camera, 4, 4); ao.setGBuffer(d, undefined); ao.blendIntensity = 0.85; ao.updateGtaoMaterial({ radius: 0.55, distanceExponent: 1.6, thickness: 0.8, scale: 1.1, samples: 12 }); composer.insertPass(ao, 1);
+    smaa = new SMAAPass(4, 4); composer.addPass(smaa);
+  }
+  if (ao) { ao.enabled = !!q.ao; smaa.enabled = !!q.smaa; }
   if (env.sun.shadow.map) { env.sun.shadow.map.dispose(); env.sun.shadow.map = null; }
-  document.getElementById('quality-label').textContent = hi ? 'Alta' : 'Baixa';
+  document.getElementById('quality-label').textContent = q.label;
   resize();
 }
 function resize() {
@@ -110,17 +133,7 @@ const dialogue = new Dialogue(state, input, audio);
 applyQuality();
 
 // Chuva (tempestade no lago)
-const rain = (() => {
-  const n = 3000, pos = new Float32Array(n * 3);
-  for (let i = 0; i < n; i++) { pos[i * 3] = (Math.random() - 0.5) * 60; pos[i * 3 + 1] = Math.random() * 30; pos[i * 3 + 2] = (Math.random() - 0.5) * 60; }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-  const m = new THREE.PointsMaterial({ color: 0xaabbcc, size: 0.08, transparent: true, opacity: 0, depthWrite: false });
-  const p = new THREE.Points(g, m);
-  p.frustumCulled = false;
-  scene.add(p);
-  return { p, amount: 0 };
-})();
+const rain = new Rain(scene, QUALITY[quality].rain);
 const lightningLight = new THREE.DirectionalLight(0xd8e4ff, 0);
 lightningLight.position.set(30, 100, -20);
 scene.add(lightningLight);
@@ -231,7 +244,7 @@ async function loadRegion(id, { white = false } = {}) {
   rain.amount = 0;
   env.configure(r.env);
   if (r.id === 'terra' && state.data.sandbox) env.time = state.data.sandbox.time ?? env.time;
-  bloom.strength = r.bloom ?? (quality === 'alta' ? 0.18 : 0);
+  bloom.strength = r.bloom ?? QUALITY[quality].bloom; bloom.enabled = bloom.strength > 0;
   bloom.threshold = r.bloom ? 0.55 : 0.9;
   audio.setMood(r.mood);
   current = r;
@@ -349,7 +362,7 @@ ui.pause.querySelectorAll('button[data-action]').forEach(b => b.addEventListener
   const a = b.dataset.action;
   if (a === 'resume') { closePanels(); input.lock(); }
   if (a === 'hub') { closePanels(); if (current?.id !== 'terra') loadRegion('terra'); }
-  if (a === 'quality') { quality = quality === 'alta' ? 'baixa' : 'alta'; store.set('testemunha-quality', quality); applyQuality(); bloom.strength = current?.bloom ?? (quality === 'alta' ? 0.18 : 0); }
+  if (a === 'quality') { quality = LEVELS[(LEVELS.indexOf(quality) + 1) % LEVELS.length]; store.set('testemunha-quality', quality); applyQuality(); bloom.strength = current?.bloom ?? QUALITY[quality].bloom; bloom.enabled = bloom.strength > 0; toast('Qualidade ' + QUALITY[quality].label.toLowerCase() + '. Capim e multidão mudam na próxima vez que você entrar.'); }
   if (a === 'audio') { $('#audio-label').textContent = audio.toggle() ? 'Ligado' : 'Desligado'; }
   if (a === 'title') { closePanels(); showTitle(); }
   if (a === 'reset') {
@@ -438,7 +451,7 @@ function autoQuality(raw) {
   if (lagT < 5) return;
   const fps = lagN / lagT; lagT = lagN = 0;
   if (fps > 27 || store.get('testemunha-quality')) return;
-  if (quality === 'alta') { quality = 'baixa'; applyQuality(); toast('Qualidade reduzida para o jogo ficar mais fluido'); }
+  if (LEVELS.indexOf(quality) > 0) { quality = LEVELS[LEVELS.indexOf(quality) - 1]; applyQuality(); bloom.strength = current?.bloom ?? QUALITY[quality].bloom; toast('Qualidade reduzida para o jogo ficar mais fluido'); }
   else if (lagLevel < 2) { lagLevel++; renderer.setPixelRatio(Math.min(devicePixelRatio, 1) * (1 - lagLevel * 0.2)); composer.setPixelRatio(renderer.getPixelRatio()); bloom.enabled = false; }
 }
 let turbo = 0;
@@ -482,18 +495,7 @@ function tick(fixed) {
     env.update(dt, player.pos);
     audio.update();
     // Chuva acompanha a câmera
-    rain.p.material.opacity = rain.amount * 0.6;
-    rain.p.visible = rain.amount > 0.01;
-    if (rain.p.visible) {
-      const a = rain.p.geometry.attributes.position;
-      for (let i = 0; i < a.count; i++) {
-        let y = a.getY(i) - dt * 28;
-        if (y < 0) y += 30;
-        a.setY(i, y);
-      }
-      a.needsUpdate = true;
-      rain.p.position.set(camera.position.x, camera.position.y - 12, camera.position.z);
-    }
+    rain.update(dt, camera, env.day ?? 1);
     if (Math.floor(elapsed) % 15 === 0 && Math.floor(elapsed - dt) % 15 !== 0) state.save();
   } else if (!ui.title.classList.contains('hidden')) {
     // Tela título: câmera orbitando lentamente a região atual
@@ -508,7 +510,7 @@ function tick(fixed) {
   }
   input.endFrame();
   grade.uniforms.uTime.value = elapsed % 100;
-  if (!fixed) composer.render(dt);
+  if (!fixed) { composer.writeBuffer = composer.renderTarget1; composer.readBuffer = composer.renderTarget2; composer.render(dt); }   // a cena sempre no alvo que tem profundidade
 }
 
 // Escape também fecha painéis quando o input do jogo está desabilitado

@@ -174,7 +174,7 @@ export class Environment {
   update(dt, focus) {
     if (!this.fixedTime) this.time = (this.time + dt * this.timeSpeed) % 1;
     const alt = this.computeSun(this.time);
-    const day = smoothstep(-0.12, 0.25, Math.sin(alt));
+    const day = this.day = smoothstep(-0.12, 0.25, Math.sin(alt));
     const dusk = smoothstep(0.35, 0.0, Math.abs(Math.sin(alt))) * smoothstep(-0.2, 0.05, Math.sin(alt));
     const dark = clamp(this.overcast * 0.7 + this.darkness, 0, 1);
 

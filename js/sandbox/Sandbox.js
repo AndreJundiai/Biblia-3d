@@ -14,7 +14,8 @@ import { makeFigure, POSE, HAND, COVER } from '../characters/Humanoid.js';
 import { figure, grassKit, grassTime } from '../world/Builders.js';
 import { Traffic } from '../vehicles/Traffic.js';
 import { models } from '../world/Models.js';
-import { PIGMENTS, SKIN_TONES } from '../world/Materials.js';
+import { PIGMENTS, SKIN_TONES, wet } from '../world/Materials.js';
+import { wetness } from '../characters/People.js';
 
 const pick = a => a[Math.floor(Math.random() * a.length)];
 const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
@@ -32,7 +33,7 @@ export class Sandbox {
     this.buildPeople(); this.buildAnimals(); this.buildPlaces(); this.buildTravellers(); this.traffic = new Traffic(this); this.buildMinds();
     this.jars = new Jars(this.world, ctx);
     this.grass = new GrassField(this.world, grassKit, this.world.grassScale ?? 1);
-    this.lights = [0, 1, 2].map(() => { const l = new THREE.PointLight(0xffa050, 0, 20, 1.6); this.world.add(l); return l; });
+    this.lights = Array.from({ length: this.world.lights ?? 3 }).map(() => { const l = new THREE.PointLight(0xffa050, 0, 20, 1.6); this.world.add(l); return l; });
     this.hud = new HUD(this);
     ctx.player.onStrike = () => this.strike();
     ctx.player.onStep = v => ctx.audio.step?.(v); ctx.player.onHoof = h => ctx.audio.hoof?.(h);
@@ -40,7 +41,7 @@ export class Sandbox {
     ctx.player.speedMul = this.save.sandals ? 1.12 : 1;
     this.world.onUpdate((dt, t) => this.update(dt, t));
   }
-  destroy() { const p = this.ctx.player; p.onStrike = p.onStep = p.onHoof = p.onWheel = p.onCrash = null; p.speedMul = 1; p.pose = undefined; this.persist(); this.hud.destroy(); document.getElementById('mini').classList.add('hidden'); }
+  destroy() { const p = this.ctx.player; p.onStrike = p.onStep = p.onHoof = p.onWheel = p.onCrash = null; p.speedMul = 1; wet.value = wetness.value = 0; p.pose = undefined; this.persist(); this.hud.destroy(); document.getElementById('mini').classList.add('hidden'); }
   persist() { const p = this.ctx.player, s = this.save; s.health = Math.max(20, this.health); s.time = this.ctx.env.time; s.cart = this.traffic?.save(); if (!p.mount?.race) s.pos = [p.pos.x, p.pos.z, p.heading]; }
   get stars() { return Math.min(5, Math.ceil(this.heat - 0.001)); }
 
@@ -62,7 +63,7 @@ export class Sandbox {
   buildMinds() {
     this.navs = {}; const at = (x, z) => { for (const id in this.navs) if (this.navs[id].has(x, z)) return this.navs[id]; return null; };
     for (const c of this.crowds) { c.navAt = at; if (!c.town) continue; const t = TOWNS[c.town]; this.navs[c.town] = new Nav(this.world, t.x, t.z, t.R * 1.5); }
-    for (const c of this.crowds) if (c.town) c.brain = new Routine(c, townInfo[c.town], this.navs[c.town], this.ctx.env);
+    for (const c of this.crowds) if (c.town) c.brain = new Routine(c, townInfo[c.town], this.navs[c.town], this.ctx.env, () => this.raining);
   }
   say(name, text) { this.hud.say(name, text); }
 
@@ -164,6 +165,14 @@ export class Sandbox {
     }
   }
 
+  // ================================================================ Tempo: chuva de inverno, chão molhado que seca devagar
+  weather(dt) {
+    const W = this.sky ||= { rain: 0, goal: 0, t: 200 + Math.random() * 260, bolt: 9 }, env = this.ctx.env;
+    if ((W.t -= dt) < 0) { W.goal = W.goal ? 0 : 0.45 + Math.random() * 0.55; W.t = W.goal ? 80 + Math.random() * 90 : 260 + Math.random() * 320; if (W.goal) this.say('', 'Nuvens escuras vêm do mar.', 3500); }
+    W.rain += Math.max(-dt * 0.06, Math.min(dt * 0.04, W.goal - W.rain)); const wetGoal = W.rain > 0.05 ? 1 : 0; this.wet = Math.max(0, Math.min(1, (this.wet ?? 0) + (wetGoal ? dt * 0.03 * (0.5 + W.rain) : -dt * 0.007)));
+    env.overcast += (Math.min(0.8, W.rain * 1.1 + (W.goal ? 0.25 : 0)) - env.overcast) * Math.min(1, dt * 0.25); this.ctx.rain(Math.max(0, W.rain - 0.05)); wet.value = this.wet; wetness.value = this.wet * (W.rain > 0.05 ? 1 : 0.7);
+    this.raining = W.rain > 0.2; if (W.rain > 0.7 && (W.bolt -= dt) < 0) { W.bolt = 12 + Math.random() * 22; this.ctx.lightning(); }
+  }
   // ================================================================ Suspeita
   witness(pos, skip = null) {
     for (const c of this.crowds) { if (c.asleep || c === this.bandits) continue; for (let i = 0; i < c.count; i++) { if (c.state[i] >= STATE.DOWN && c !== skip) continue; const d = Math.hypot(c.px[i] - pos.x, c.pz[i] - pos.z); if (d < (c.kind[i] === 1 ? TUNE.guardSeeR : TUNE.witnessR)) return true; } }
@@ -422,7 +431,7 @@ export class Sandbox {
     this.grass.update(); this.jars.update(dt); this.fx?.update(dt);
     // Noite: janelas e tochas
     const day = Math.sin((ctx.env.time - 0.25) * Math.PI * 2); this.night = Math.max(0, Math.min(1, 0.55 - day * 2.6)); setGlow(this.night, t);
-    if (this.night > 0.05) { const l = this.near3 && this.tick % 0.5 > dt ? this.near3 : this.near3 = [...lampPosts].sort((a, b) => a.distanceToSquared(p.pos) - b.distanceToSquared(p.pos)).slice(0, 3); this.lights.forEach((q, i) => { if (l[i]) q.position.copy(l[i]); q.intensity = this.night * (26 + Math.sin(t * 13 + i * 2) * 3); }); } else for (const q of this.lights) q.intensity = 0;
+    if (this.night > 0.05) { const l = this.near3 && this.tick % 0.5 > dt ? this.near3 : this.near3 = [...lampPosts].sort((a, b) => a.distanceToSquared(p.pos) - b.distanceToSquared(p.pos)).slice(0, this.lights.length); this.lights.forEach((q, i) => { if (l[i]) q.position.copy(l[i]); q.intensity = this.night * (26 + Math.sin(t * 13 + i * 2) * 3); }); } else for (const q of this.lights) q.intensity = 0;
     for (const id in this.navs) this.navs[id].run();
     // Animais
     const own = this.own; own.called = (own.called ?? 0) - dt;
@@ -438,7 +447,7 @@ export class Sandbox {
       if ((inp.hit('attack') || inp.hit('q')) && !this.job?.block) { if (p.cart) this.traffic.shout(); else p.attack(); }
       if (inp.hit('x') && this.job) this.endJob(false, 0, 'Trabalho abandonado');
     }
-    this.updateHeat(dt); this.trample();
+    this.updateHeat(dt); this.trample(); this.weather(dt);
     // Salteadores: atacam quem passa na estrada
     const b = this.bandits; this.banditRest = (this.banditRest ?? 0) - dt; this.banditsAngry = (this.banditsAngry ?? 0) - dt;
     if (!b.asleep && !busy && !this.stars) for (let i = 0; i < b.count; i++) { if (b.state[i] === STATE.PATROL && Math.hypot(b.px[i] - p.pos.x, b.pz[i] - p.pos.z) < (this.banditsAngry > 0 ? 30 : p.crouching ? 6 : 17)) { b.chase(i, p.pos, 7); if (!this.warned) { this.warned = true; this.say('Salteador', 'A bolsa ou a surra!'); ctx.audio.sfx?.('alert'); } } }
@@ -460,7 +469,7 @@ export class Sandbox {
   ambience(p) {
     let crowd = 0; for (const id in TOWNS) crowd = Math.max(crowd, 1 - Math.max(0, Math.hypot(p.pos.x - TOWNS[id].x, p.pos.z - TOWNS[id].z) - TOWNS[id].R * 0.6) / 40);
     const waves = Math.max(0, 1 - Math.max(0, p.pos.x + 575) / 70, Math.min(1, 1.6 - Math.hypot((p.pos.x - 330) / 120, (p.pos.z + 480) / 150)) * 0.7);
-    this.ctx.audio.setMoodImmediate({ crowd: crowd * (1 - this.night * 0.7), waves, wind: 0.25 + 0.3 * (1 - crowd), density: this.stars || !this.warned === false ? 1.1 : 0.45 });
+    this.ctx.audio.setMoodImmediate({ crowd: crowd * (1 - this.night * 0.7), waves, wind: 0.25 + 0.3 * (1 - crowd) + 0.4 * (this.sky?.rain ?? 0), density: this.stars || !this.warned === false ? 1.1 : 0.45 });
     const sc = this.stars ? 'phrygian' : 'dorian'; if (this.ctx.audio.mood.scale !== sc) this.ctx.audio.setMood({ scale: sc });
   }
   // Primeiro minuto: ensina fazendo, um passo por vez

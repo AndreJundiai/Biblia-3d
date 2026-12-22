@@ -176,8 +176,8 @@ export function buildTerrainMesh(world) {
   const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.96, map: textures().ground });
   mat.onBeforeCompile = sh => {
     sh.uniforms.uMask = { value: maskTex }; 
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vW;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvW = position;');
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vW; uniform sampler2D uMask;')
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vW; varying vec3 vN0;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvW = position; vN0 = normal;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vW; varying vec3 vN0; uniform sampler2D uMask; float vPud;')
       .replace('#include <color_fragment>', `#include <color_fragment>
         float dist = length(vViewPosition);
         vec3 det = texture2D(map, vW.xz * .23).rgb, big = texture2D(map, vW.xz * .012).rgb;
@@ -188,7 +188,12 @@ export function buildTerrainMesh(world) {
         diffuseColor.rgb = mix(diffuseColor.rgb, dust * .92, mk.g * .75);
         float fur = .5 + .5 * sin(vW.x * 3.2 + sin(vW.z * .2) * .6);
         diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(.3,.2,.1), vec3(.5,.38,.13), fur), mk.b * .85);
-        diffuseColor.rgb = mix(diffuseColor.rgb, dust * 1.08, smoothstep(.2, .75, edge) * .9);`);
+        diffuseColor.rgb = mix(diffuseColor.rgb, dust * 1.08, smoothstep(.2, .75, edge) * .9);
+        // poças nos lugares planos, onde o ruído largo faz baixada
+        vPud = uWetG * smoothstep(.40, .33, texture2D(map, vW.xz * .037 + .3).g) * smoothstep(.965, .995, normalize(vN0).y) * (1. - smoothstep(60., 110., dist));
+        diffuseColor.rgb *= 1. - .45 * vPud;`)
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, .04, vPud);')
+      .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal = normalize(mix(normal, normalize(vNormal), vPud));');
   };
   pbr(mat, 'chao', { normal: 0.5 });
   mat.map.repeat.set(1, 1);

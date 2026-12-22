@@ -10,8 +10,8 @@ const PLAN = {
 };
 
 export class Routine {
-  constructor(crowd, info, nav, env) {
-    Object.assign(this, { c: crowd, info, nav, env }); this.task = new Array(crowd.count).fill(null); this.home = []; this.used = new Set();
+  constructor(crowd, info, nav, env, raining = () => false) {
+    Object.assign(this, { c: crowd, info, nav, env, raining }); this.task = new Array(crowd.count).fill(null); this.home = []; this.used = new Set();
     for (let i = 0; i < crowd.count; i++) { const near = info.doors.filter(d => Math.hypot(d.x - crowd.px[i], d.z - crowd.pz[i]) < 50), l = near.length ? near : info.doors; this.home[i] = l.length ? l[Math.floor(crowd.r() * l.length)] : null; }
     for (let i = 0; i < crowd.count; i++) if (crowd.kind[i] === 0 && crowd.r() < 0.6) this.start(i, true);        // o mundo já começa no meio do dia
   }
@@ -19,10 +19,11 @@ export class Routine {
   who(i) { return this.c.looks[i].face; }
 
   choose(i) {
-    const c = this.c, p = this.part(), f = this.who(i), w = {}; let sum = 0;
+    const c = this.c, p = this.part(), rain = this.raining(), f = this.who(i), w = {}; let sum = 0;
     for (const k in PLAN) {
       let v = PLAN[k][p];
       if (k === 'agua') v *= f === 'woman' && this.info.well ? 1.6 : 0; if (k === 'ler') v *= f === 'elder' ? 2.5 : f === 'man' ? 1 : 0.2; if (k === 'sentar') v *= f === 'elder' ? 2 : 1; if (k === 'chao') v *= f === 'youth' ? 2.5 : f === 'elder' ? 1.2 : 0.4; if (k === 'casa' && !this.home[i]) v = 0;
+      if (rain) v *= k === 'casa' ? 8 : k === 'sentar' || k === 'ler' || k === 'chao' ? 0 : 0.5;
       if (k === 'trabalhar' && !this.info.work.length) v = 0; w[k] = v; sum += v;
     }
     let q = c.r() * sum; for (const k in w) if ((q -= w[k]) <= 0) return k; return 'passear';
