@@ -541,4 +541,4 @@ const people = cast.load().catch(e => console.warn('Modelos do Blender não carr
   if (q && REGION_BY_ID[q]) { state.load(); state.unlockRegion(q); startGame(); loadRegion(q); }
 })();
 
-window.__game = { cast, turbo: n => { turbo = n; }, renderer, input, dialogue, state, world, player, env, ctx, loadRegion, REGIONS, start: id => { startGame(); return loadRegion(id); } };
+window.__game = { cast, turbo: n => { turbo = n; env.quiet = n > 0; }, renderer, input, dialogue, state, world, player, env, ctx, loadRegion, REGIONS, start: id => { startGame(); return loadRegion(id); } };

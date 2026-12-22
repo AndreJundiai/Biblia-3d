@@ -181,10 +181,10 @@ export function buildTerrainMesh(world) {
       .replace('#include <color_fragment>', `#include <color_fragment>
         float dist = length(vViewPosition);
         vec3 det = texture2D(map, vW.xz * .23).rgb, big = texture2D(map, vW.xz * .012).rgb;
-        diffuseColor.rgb *= mix(vec3(1.), det * 1.25, .75 * (1. - smoothstep(20., 70., dist))) * (.6 + .5 * big);
+        diffuseColor.rgb *= mix(vec3(1.), det * 2.0, .75 * (1. - smoothstep(20., 70., dist))) * (.72 + .8 * big);
         vec3 mk = texture2D(uMask, vW.xz / ${SIZE}. + .5).rgb;
-        float edge = mk.r + (det.r - .75) * .5 * step(.05, mk.r);
-        vec3 dust = vec3(.55, .43, .28) * (.78 + .3 * det.g);
+        float edge = mk.r + (det.r - .4) * .5 * step(.05, mk.r);
+        vec3 dust = vec3(.55, .43, .28) * (.86 + .5 * det.g);
         diffuseColor.rgb = mix(diffuseColor.rgb, dust * .92, mk.g * .75);
         float fur = .5 + .5 * sin(vW.x * 3.2 + sin(vW.z * .2) * .6);
         diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(.3,.2,.1), vec3(.5,.38,.13), fur), mk.b * .85);

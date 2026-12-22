@@ -210,7 +210,7 @@ export class Environment {
     this.clouds.position.copy(focus);
     this.scene.environmentIntensity = (this.vision ? 0.15 : 0.22) * (1 - dark * 0.8) * (0.35 + 0.65 * day);
     this.envTimer -= dt;
-    if (this.pendingEnv || this.envTimer <= 0) { this.updateEnvMap(this.pendingEnv); this.pendingEnv = false; this.envTimer = 1.5; }
+    if (!this.quiet && (this.pendingEnv || this.envTimer <= 0)) { this.updateEnvMap(this.pendingEnv); this.pendingEnv = false; this.envTimer = 1.5; }
 
     if (this.vision) {
       this.scene.fog.color.set(this.vision.fogColor ?? this.vision.background);

@@ -457,11 +457,11 @@ export class Sandbox {
   // Primeiro minuto: ensina fazendo, um passo por vez
   tutorial(p) {
     const s = this.save, touch = this.ctx.input.isTouch, k = (a, b) => `<kbd>${touch ? b : a}</kbd>`; let h = '';
-    if (s.tip === 0) { h = `${touch ? 'Use o direcional para andar e arraste a tela para olhar' : `${k('W A S D')} andar · ${k('Mouse')} olhar · ${k('Shift')} correr`}`; if (p.moving) this.tipT = (this.tipT ?? 0) + 1 / 60; if (this.tipT > 2) { s.tip = 1; this.tipT = 0; } }
+    if (p.cart) { if (s.tip < 2) { s.tip = 2; this.tipT = this.tick; } if (p.cart.body.damage > 0.6 && !p.cart.broken) h = 'O carro está quase quebrando: pare e conserte (E, a pé)'; }
+    else if (s.tip === 0) { h = `${touch ? 'Use o direcional para andar e arraste a tela para olhar' : `${k('W A S D')} andar · ${k('Mouse')} olhar · ${k('Shift')} correr`}`; if (p.moving) this.tipT = (this.tipT ?? 0) + 1 / 60; if (this.tipT > 2) { s.tip = 1; this.tipT = 0; } }
     else if (s.tip === 1) { h = `Chegue ao seu ${SPECIES[s.mount].name.toLowerCase()} (ponto azul) e monte: ${k('F', 'Montar')}`; if (p.mount || p.cart) { s.tip = 2; this.tipT = this.tick; } }
     else if (s.tip === 2) { h = `Segure ${k('Shift', 'Correr')} para galopar. Siga a estrela dourada do minimapa ou procure um trabalho`; if (this.tick - this.tipT > 14) { s.tip = 3; this.tipT = this.tick; } }
     else if (s.tip === 3) { h = `${k('M', 'Mapa')} abre o mapa: toque num lugar para marcar o destino. ${k('H', 'Chamar')} chama a montaria`; if (this.tick - this.tipT > 12) { s.tip = 4; } }
-    else if (p.cart && p.cart.body.damage > 0.6 && !p.cart.broken) h = 'O carro está quase quebrando: pare e conserte (E, a pé)';
     else if (!p.mount && !p.cart && !this.ctx.busy()) { const a = this.nearAnimal(), c = this.traffic.near(p.pos); if (c) h = c.broken ? '' : `${k('F', 'Montar')} ${this.traffic.label(c)}`; else if (a && !this.job) h = `${k('F', 'Montar')} ${a.owned ? 'Montar' : a.taken ? 'Montar' : 'Levar este animal (tem dono)'}`; }
     this.hud.setTip(h);
   }

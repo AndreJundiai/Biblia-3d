@@ -93,9 +93,10 @@ export class Traffic {
     if (who === 'jogador' && q.delay > 0.9 && q.told < 0) { q.told = 9; sb.say(q.temper === 'apressado' ? 'Condutor apressado' : 'Condutor', pick(SHOUT[q.temper])); this.ctx.audio.voice?.(); }
     if (q.passes && who?.owner && who.v > -0.2 && Math.cos((who.h ?? 0) - b.heading) > 0.5 && q.pass <= 0 && !this.drivers.some(o => o !== q && o.road === q.road && o.dir !== q.dir && Math.abs(o.s - q.s) < 45)) q.pass = 7;
     q.wait -= dt; if (q.wait > 0) v = 0;
-    if (b.v < 0.2 && block > 4 && q.wait <= 0) q.stuck += dt; else q.stuck = Math.max(0, q.stuck - dt * 2);
+    if (b.v < 0.2 && q.ctl?.throttle > 0.1 && q.wait <= 0) q.stuck += dt; else q.stuck = Math.max(0, q.stuck - dt * 2);
     const m = q.ctl ||= {}; m.turn = clamp(ang * 2.1, -1, 1); m.whip = q.scare > 0 || v > c.d.vmax * 0.62 ? 1 : 0; m.throttle = v < 0.1 ? 0 : clamp(v / (c.d.vmax * (m.whip ? 1 : 0.62)), 0.12, 1); m.brake = v < 0.1 ? 0.8 : b.v > v + 0.7 ? 0.45 : 0;
-    if (q.stuck > 2.5) { m.throttle = -1; m.turn *= -1; m.brake = 0; if (q.stuck > 5) q.stuck = 0; q.lost = (q.lost ?? 0) + dt; if (q.lost > 9 && Math.hypot(b.x - p.pos.x, b.z - p.pos.z) > 70) { q.lost = 0; this.onRoad(q); } } else q.lost = Math.max(0, (q.lost ?? 0) - dt * 0.2);
+    if (q.stuck > 2.5) { q.back = 2.2; q.stuck = 0; }
+    if (q.back > 0) { q.back -= dt; m.throttle = -1; m.turn *= -1; m.brake = 0; q.lost = (q.lost ?? 0) + dt; if (q.lost > 9 && Math.hypot(b.x - p.pos.x, b.z - p.pos.z) > 70) { q.lost = 0; this.onRoad(q); } } else q.lost = Math.max(0, (q.lost ?? 0) - dt * 0.2);
     return m;
   }
 
