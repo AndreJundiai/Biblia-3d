@@ -3,9 +3,9 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
-  <title>Testemunha — Novo Testamento 3D</title>
-  <meta name="claude:search" content="Jogo 3D de mundo aberto na terra de Israel do século I. O jogador anda, cavalga e conduz bigas e carroças livremente entre Jerusalém, Belém, Jericó, Nazaré, Cafarnaum e Cesareia, faz entregas, pesca, corre no hipódromo, enfrenta salteadores, foge dos soldados e vive nove capítulos do Novo Testamento, até a Nova Jerusalém. Também chamado de jogo bíblico, sandbox histórico ou RPG de aventura.">
-  <meta name="description" content="Mundo aberto bíblico no navegador: cavalgue pela terra do século I, trabalhe, ajude, fuja dos soldados e viva o Novo Testamento.">
+  <title>KAIROS — O Viajante do Tempo</title>
+  <meta name="claude:search" content="Jogo 3D em que André, programador de Jundiaí em 2027, acorda na terra de Israel do século I com um celular chamado KAIROS. O jogador anda, cavalga e conduz bigas e carroças livremente entre Jerusalém, Belém, Jericó, Nazaré, Cafarnaum e Cesareia, faz entregas, pesca, corre no hipódromo, enfrenta salteadores, foge dos soldados e vive nove capítulos do Novo Testamento, até a Nova Jerusalém. Também chamado de jogo bíblico, sandbox histórico ou RPG de aventura.">
+  <meta name="description" content="Um programador de 2027 acorda no século I: cavalgue pela terra do século I, trabalhe, ajude, fuja dos soldados e viva o Novo Testamento.">
   <link rel="stylesheet" href="css/style.css">
   <script type="importmap">
     {
@@ -33,9 +33,9 @@
   <!-- Tela título -->
   <div id="title-screen">
     <div class="title-box">
-      <div class="subtitle">De Mateus a Apocalipse</div>
-      <h1>TESTEMUNHA</h1>
-      <p class="tagline">Mundo aberto na terra do século I. Ande, cavalgue, trabalhe, ajude e testemunhe.</p>
+      <div class="subtitle">O Viajante do Tempo</div>
+      <h1>KAIROS</h1>
+      <p class="tagline">Jundiaí, 2027. Uma luz sai da tela, e André acorda perto de Belém nos dias de Herodes. De Mateus a Apocalipse, ele testemunha o que só conhecia dos livros.</p>
       <div class="menu">
         <button id="btn-new">Nova jornada</button>
         <button id="btn-continue" disabled>Continuar</button>
@@ -44,7 +44,7 @@
       <div id="chapter-list" class="hidden"></div>
       <div class="controls-help">
         <b>WASD</b> andar · <b>Mouse</b> olhar · <b>Shift</b> correr · <b>Espaço</b> pular · <b>Clique/Q</b> cajado · <b>C</b> agachar<br>
-        <b>F</b> montar · <b>H</b> assobiar · <b>E</b> interagir · <b>M</b> mapa · <b>J</b> códice · <b>X</b> desistir do trabalho · <b>Esc</b> pausa
+        <b>F</b> montar · <b>H</b> assobiar · <b>E</b> interagir · <b>M</b> mapa · <b>K</b> celular · <b>B</b> Modo Exegeta · <b>J</b> códice · <b>X</b> desistir do trabalho · <b>Esc</b> pausa
       </div>
       <div class="loading" id="loading">Carregando…</div>
     </div>
@@ -57,9 +57,9 @@
       <div id="objective"></div>
     </div>
     <div id="virtues">
-      <div class="virtue" data-v="fe"><span>Fé</span><b>0</b></div>
-      <div class="virtue" data-v="esperanca"><span>Esperança</span><b>0</b></div>
-      <div class="virtue" data-v="amor"><span>Amor</span><b>0</b></div>
+      <div class="virtue" data-v="fe"><span>Discernimento</span><b>0</b></div>
+      <div class="virtue" data-v="esperanca"><span>Coragem</span><b>0</b></div>
+      <div class="virtue" data-v="amor"><span>Empatia</span><b>0</b></div>
       <div class="virtue" data-v="cartas"><span>Cartas</span><b>0</b></div>
     </div>
     <div id="sandbox-hud" class="hidden">
@@ -79,6 +79,7 @@
     <div id="prompt" class="hidden"></div>
     <div id="toast"></div>
     <div id="hud-buttons">
+      <button data-action="kairos" title="Celular KAIROS (K)" aria-label="Celular KAIROS"><svg viewBox="0 0 24 24"><path d="M7 2h10v20H7zM10 7h4l-4 7h4M11 19h2"/></svg></button>
       <button data-action="codex" title="Códice (J)" aria-label="Códice"><svg viewBox="0 0 24 24"><path d="M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3zM9 9h6M9 13h6"/></svg></button>
       <button data-action="map" title="Mapa (M)" aria-label="Mapa"><svg viewBox="0 0 24 24"><path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2zM9 4v14M15 6v14"/></svg></button>
       <button data-action="pause" title="Pausa (Esc)" aria-label="Pausa"><svg viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></svg></button>
@@ -113,6 +114,13 @@
       <ul class="codex-list"></ul>
       <article class="codex-entry"><p class="muted">Selecione uma entrada.</p></article>
     </div>
+  </div>
+
+  <!-- Celular KAIROS e Modo Exegeta -->
+  <div id="kairos" class="panel hidden">
+    <div class="panel-head"><h2>KAIROS <span class="k-date"></span></h2><button class="close" aria-label="Fechar">✕</button></div>
+    <nav class="k-nav"></nav>
+    <div class="k-body"></div>
   </div>
 
   <!-- Mapa -->

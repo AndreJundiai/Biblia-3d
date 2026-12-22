@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { TUNE } from './config.js';
 import { TOWNS, ROADS, TRACK, roadAt, roadDist, placeName, jordanX, terraHeight } from './geography.js';
 import { townInfo, Jars, GrassField, vines, lampPosts, setGlow } from './towns.js';
+import { profile, speak } from './people.js';
 import { STORY, PARABLES, BARKS, TRY } from './content.js';
 import { HUD } from './HUD.js';
 import { Crowd, STATE } from '../crowd/Crowd.js';
@@ -22,7 +23,7 @@ const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
 const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 const dn = n => `${n} denário${n === 1 ? '' : 's'}`;
 
-export const newSave = () => ({ money: TUNE.startMoney, health: 100, mount: 'jumento', sandals: false, scrolls: [], tried: {}, done: {}, pos: null, time: 0.34, tip: 0, alms: {}, met: {} });
+export const newSave = () => ({ money: TUNE.startMoney, health: 100, mount: 'jumento', sandals: false, scrolls: [], tried: {}, done: {}, pos: null, time: 0.34, tip: 0, alms: {}, met: {}, people: {} });
 
 export class Sandbox {
   constructor(ctx) {
@@ -75,16 +76,24 @@ export class Sandbox {
       if (c.asleep || !c.town) continue;
       const i = c.nearest(p.pos, 2, p.heading, 0.1);
       if (i < 0 || c.kind[i] === 3 || c.state[i] === STATE.FLEE || c.state[i] === STATE.CHASE) continue;
-      return { label: c.kind[i] === 1 ? 'Falar com o soldado' : 'Cumprimentar', action: () => {
+      return { label: c.kind[i] === 1 ? 'Falar com o soldado' : this.known(c, i), action: () => {
         c.pause[i] = 5; c.heading[i] = Math.atan2(p.pos.x - c.px[i], p.pos.z - c.pz[i]); this.ctx.audio.voice?.();
         if (c.kind[i] === 1) return this.say('Soldado', pick(this.stars ? ['Alto! Em nome de César!'] : ['Circulando.', 'Roma mantém a ordem aqui.', 'Contentem-se com o soldo, disse o homem do Jordão… (Lc 3:14)']));
         const night = this.night > 0.6, pool = this.stars ? BARKS.procurado : night && Math.random() < 0.5 ? BARKS.noite : Math.random() < 0.6 ? BARKS[c.town] : BARKS.any;
-        this.say(c.looks[i].face === 'woman' ? 'Moradora' : c.looks[i].face === 'elder' ? 'Ancião' : 'Morador', pick(pool));
+        const who = profile(c.town, i, c.looks[i].face), mem = this.save.people[who.id] ||= {};
+        this.say(`${who.nome}, ${who.idade} anos`, this.stars ? pick(BARKS.procurado) : speak(who, mem, pick(pool)));
       } };
     }
     return null;
   }
 
+  known(c, i) { const w = profile(c.town, i, c.looks[i].face); return this.save.people[w.id]?.n ? `Falar com ${w.nome}` : 'Cumprimentar'; }
+  // Tirar o celular do bolso perto de alguém assusta, e a pessoa lembra
+  showPhone() {
+    const p = this.ctx.player.pos; let name = null;
+    for (const c of this.crowds) if (!c.asleep && c.town) for (let i = 0; i < c.count; i++) if (c.kind[i] === 0 && c.state[i] < STATE.DOWN && Math.hypot(c.px[i] - p.x, c.pz[i] - p.z) < 6) { const w = profile(c.town, i, c.looks[i].face); (this.save.people[w.id] ||= {}).medo = 1; c.pause[i] = 3; c.heading[i] = Math.atan2(p.x - c.px[i], p.z - c.pz[i]); name ??= w.nome; }
+    if (name) this.say(name, pick(['Que pedra é essa que brilha?!', 'Há uma lâmpada na sua mão, e não tem fogo!', 'Guarde isso! O que você é?'])); return !!name;
+  }
   // ================================================================ Montarias e animais
   buildAnimals() {
     const w = this.world, add = (sp, x, z, o = {}) => { const [a, b] = w.resolve(x, z, 0.8); const an = new Animal(w, sp, a, b, o); Object.assign(an, o); this.animals.push(an); return an; };
@@ -317,7 +326,7 @@ export class Sandbox {
     const geo = new THREE.CylinderGeometry(0.09, 0.09, 0.55, 10).rotateZ(1.57), mat = new THREE.MeshStandardMaterial({ color: 0xf0dcae, emissive: 0xffc060, emissiveIntensity: 0.7 });
     this.scrolls = PARABLES.filter(p => !this.save.scrolls.includes(p.id)).map(p => { const [x, z] = this.world.resolve(p.x, p.z, 0.8), m = new THREE.Mesh(geo, mat), y = this.world.heightAt(x, z); m.position.set(x, y + 1, z); this.world.add(m); return { p, m, y, x, z }; });
     // Capítulos
-    const next = this.story(); if (next) { this.storyBeam = this.ctx.beam(0xffd34d, { radius: 1.3, height: 46, opacity: 0.32 }); this.storyBeam.position.set(next.x, this.world.heightAt(next.x, next.z), next.z); this.poi({ id: 'historia', icon: 'historia', x: next.x, z: next.z, radius: 4.5, label: `História: ${next.title}`, always: false, enabled: () => !this.stars, action: () => { this.persist(); this.ctx.enterChapter(next.id); } }); }
+    const next = this.story(); if (next) { this.storyBeam = this.ctx.beam(next.id === 'belem' ? 0xffd34d : 0x7fe3ff, { radius: 1.3, height: 46, opacity: 0.32 }); this.storyBeam.position.set(next.x, this.world.heightAt(next.x, next.z), next.z); this.poi({ id: 'historia', icon: next.id === 'belem' ? 'historia' : 'kairos', x: next.x, z: next.z, radius: 4.5, label: `História: ${next.title}`, always: false, enabled: () => !this.stars, action: () => { this.persist(); this.ctx.enterChapter(next.id); } }); }
   }
   story() { return STORY.find(s => !this.state.isDone(s.done)); }
   tried(id) { if (this.save.tried[id]) return; this.save.tried[id] = 1; const n = Object.keys(this.save.tried).length; this.hud?.say('Diário', `${TRY.find(t => t[0] === id)[1]}: feito! (${n}/${TRY.length})`, 4200); this.ctx.audio.chord([0, 4, 7], 0.15); }
@@ -415,7 +424,7 @@ export class Sandbox {
   // ================================================================ Mapa
   blips(all = false) {
     const out = [], j = this.job, p = this.ctx.player;
-    if (!j) for (const o of this.pois) if (o.it.enabled()) out.push({ icon: o.icon, x: o.x, z: o.z, far: o.icon === 'historia' });
+    if (!j) for (const o of this.pois) if (o.it.enabled()) out.push({ icon: o.icon, x: o.x, z: o.z, far: o.id === 'historia' });
     if (j) { for (const t of j.targets) out.push(t.small ? { x: t.x, z: t.z, dot: '#c99aff' } : { icon: 'destino', x: t.x, z: t.z, far: true }); for (const s of j.animals) out.push(s.found ? { x: s.pos.x, z: s.pos.z, dot: '#fff' } : { x: s.hint.x, z: s.hint.z, r: 30 }, ...(s.found ? [] : [{ x: s.hint.x, z: s.hint.z, dot: '#ffe08a', far: true, size: 4.5 }])); if (j.id === 'ovelha') out.push({ icon: 'ovelha', x: this.shepherd.x, z: this.shepherd.z, far: true }); }
     if (p.mount !== this.own) out.push({ x: this.own.pos.x, z: this.own.pos.z, dot: '#6fb7ff', far: true, size: 5 });
     { const c = this.traffic?.own; if (c && p.cart !== c) out.push({ x: c.pos.x, z: c.pos.z, dot: '#7fe07a', far: true, size: 5 }); for (const c2 of this.traffic?.carts ?? []) if (c2.rented && p.cart !== c2) out.push({ x: c2.pos.x, z: c2.pos.z, dot: '#7fe07a', far: true, size: 5 }); }
@@ -423,7 +432,7 @@ export class Sandbox {
     if (!all) { for (const c of this.crowds) if (!c.asleep) for (let i = 0; i < c.count; i++) if (c.state[i] < STATE.DOWN && ((this.stars && c.kind[i] === 1) || (c.kind[i] === 3 && c.state[i] === STATE.CHASE))) out.push({ x: c.px[i], z: c.pz[i], dot: '#ff4a34' }); for (const r of this.riders) out.push({ x: r.h.pos.x, z: r.h.pos.z, dot: '#ff4a34', size: 5.5 }); }
     return out;
   }
-  objective() { if (this.job) return this.job.title + '  ·  X desiste'; const n = this.story(); return n ? `História: ${n.title} (${n.hint})` : 'A história terminou. O mundo continua aberto.'; }
+  objective() { if (this.job) return this.job.title + '  ·  X desiste'; const n = this.story(); return n ? `${n.title}: ${n.motivo} (${n.hint})` : 'A história terminou. O mundo continua aberto.'; }
 
   // ================================================================ Laço
   update(dt, t) {

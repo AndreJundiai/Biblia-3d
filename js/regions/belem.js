@@ -109,10 +109,10 @@ export default {
       enabled: () => !state.isDone('belem_pastores'),
       action: async () => {
         await ctx.say([
-          { s: 'Pastor idoso', t: 'Você também viu? Estávamos vigiando o rebanho quando a noite inteira se acendeu.', r: 'Lc 2:8-9' },
+          { s: 'Pastor idoso', t: 'Você também viu? Estávamos vigiando o rebanho quando a noite inteira se acendeu.', f: 1, r: 'Lc 2:8-9' },
           { s: 'Pastor jovem', t: 'Um anjo disse: "Não tenham medo. Trago boas-novas de grande alegria para todo o povo: hoje, na cidade de Davi, nasceu o Salvador."', r: 'Lc 2:10-11', codex: 'natividade' },
-          { s: 'Pastor idoso', t: '"Este será o sinal: um recém-nascido envolto em faixas, deitado numa manjedoura." Numa manjedoura! Como os nossos cordeiros.', r: 'Lc 2:12', codex: 'pastores' },
-          { s: 'Pastor jovem', t: 'E então uma multidão do exército celestial: "Glória a Deus nas alturas, e paz na terra." Vamos a Belém. Siga a luz sobre a colina.', r: 'Lc 2:13-15' },
+          { s: 'Pastor idoso', t: '"Este será o sinal: um recém-nascido envolto em faixas, deitado numa manjedoura." Numa manjedoura!', f: 1, r: 'Lc 2:12', codex: 'pastores' },
+          { s: 'Pastor jovem', t: 'E então uma multidão do exército celestial: "Glória a Deus nas alturas, e paz na terra." Vamos até Belém ver o que aconteceu!', r: 'Lc 2:13-15' },
           { s: 'Você', t: 'O que fazer?', choices: [
             { t: 'Levar um cordeiro como presente.', v: { amor: 1 }, set: ['belem_presente', 'cordeiro'] },
             { t: 'Ir correndo na frente para ver o sinal.', v: { esperanca: 1 }, set: ['belem_presente', 'pressa'] },
@@ -128,9 +128,9 @@ export default {
       action: async () => {
         ctx.audio.chord([0, 4, 7, 11, 14], 0.22);
         await ctx.say([
-          { s: 'José', t: 'Shalom. Não havia lugar para nós na sala de hóspedes; a gruta dos animais foi o que restou.', r: 'Lc 2:7' },
-          { s: 'Maria', t: 'Os pastores contaram o que ouviram do anjo. Eu guardo todas essas coisas no coração.', r: 'Lc 2:19' },
-          { s: 'Narrador', t: 'Mais tarde, magos do Oriente seguirão esta mesma estrela trazendo ouro, incenso e mirra.', r: 'Mt 2:11', codex: 'magos' },
+          { s: 'José', t: 'Shalom. Não havia lugar para nós na sala de hóspedes; a gruta dos animais foi o que restou.', f: 1, r: 'Lc 2:7' },
+          { s: 'Maria', t: 'Os pastores contaram o que ouviram do anjo. Eu guardo todas essas coisas no coração.', f: 1, r: 'Lc 2:19' },
+          { s: 'Narrador', t: 'Mais tarde, magos do Oriente virão, guiados por uma estrela, trazendo ouro, incenso e mirra.', r: 'Mt 2:1-11', codex: 'magos' },
           { s: 'Narrador', t: 'Belém era pequena entre as cidades de Judá — e ainda assim dela sairia o que governaria o povo.', r: 'Mq 5:2 · Mt 2:6', codex: 'belem' },
         ]);
         ctx.complete('belem_gruta');
@@ -144,7 +144,7 @@ export default {
 
   objective(state) {
     if (!state.isDone('belem_pastores')) return 'Encontre os pastores junto à fogueira no campo';
-    if (!state.isDone('belem_gruta')) return 'Siga a luz da estrela até a gruta em Belém';
+    if (!state.isDone('belem_gruta')) return 'Vá até Belém e procure a criança na manjedoura';
     return 'Siga para a Galileia';
   },
 };

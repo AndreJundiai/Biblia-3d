@@ -113,14 +113,14 @@ export default {
       enabled: () => !state.isDone('efe_priscila'),
       action: async () => {
         await ctx.say([
-          { s: 'Priscila', t: 'A paz esteja com você! Somos fabricantes de tendas, como Paulo. Fomos expulsos de Roma quando Cláudio baniu os judeus.', r: 'At 18:2-3', codex: 'priscila' },
-          { s: 'Áquila', t: 'Paulo ensina todos os dias na escola de Tirano. A Palavra tem se espalhado por toda a Ásia.', r: 'At 19:9-10', codex: 'efeso' },
-          { s: 'Priscila', t: 'Mas há problemas. Demétrio, o ourives, reuniu os artesãos: se as pessoas param de comprar nichos de Ártemis, o comércio dele acaba.', r: 'At 19:24-27', codex: 'demetrio' },
+          { s: 'Priscila', t: 'A paz esteja com você! Somos fabricantes de tendas, como Paulo. Fomos expulsos de Roma quando Cláudio baniu os judeus.', f: 1, r: 'At 18:2-3', codex: 'priscila' },
+          { s: 'Áquila', t: 'Paulo ensina todos os dias na escola de Tirano. A Palavra tem se espalhado por toda a Ásia.', f: 1, r: 'At 19:9-10', codex: 'efeso' },
+          { s: 'Priscila', t: 'Mas há problemas. Demétrio, o ourives, reuniu os artesãos: se as pessoas param de comprar nichos de Ártemis, o comércio dele acaba.', f: 1, r: 'At 19:24-27', codex: 'demetrio' },
           { s: 'Áquila', t: 'Escondemos cópias das cartas de Paulo em casas pela cidade. Se o tumulto estourar, elas podem ser destruídas. Você pode recolhê-las?', choices: [
             { t: '"Eu vou. Mostrem-me onde."', v: { fe: 1 } },
             { t: '"Por vocês e pelos irmãos, sim."', v: { amor: 1 } },
           ] },
-          { s: 'Priscila', t: 'Cuidado com os homens de capuz vermelho: são os artesãos de Demétrio. Mantenha-se agachado (Ctrl ou C) e fora da linha de visão deles.', r: 'At 19:28' },
+          { s: 'Priscila', t: 'Cuidado com os homens de capuz vermelho: são os artesãos de Demétrio. Mantenha-se agachado (Ctrl ou C) e fora da linha de visão deles.', f: 1, r: 'At 19:28' },
         ]);
         ctx.complete('efe_priscila');
         becomeHostile(26);
@@ -147,7 +147,7 @@ export default {
         caughtCooldown = 4;
         (async () => {
           player.frozen = true;
-          await ctx.say([{ s: 'Artesão de Demétrio', t: 'Ei! Você é um deles! Grande é a Ártemis dos efésios!', r: 'At 19:28-29' }]);
+          await ctx.say([{ s: 'Artesão de Demétrio', t: 'Ei! Você é um deles! Grande é a Ártemis dos efésios!', f: 1, r: 'At 19:28-29' }]);
           await ctx.fade(700, () => { player.spawn(world, PRISCILA.x - 2, PRISCILA.z + 10, Math.PI); });
           player.frozen = false;
           ctx.toast('Você escapou de volta para a casa de Priscila. Os manuscritos recolhidos estão seguros.');
@@ -163,7 +163,7 @@ export default {
           { s: 'Narrador', t: 'Durante quase duas horas a multidão gritou no teatro. Uns gritavam uma coisa, outros outra; a maioria nem sabia por que estava ali.', r: 'At 19:32-34', codex: 'tumulto' },
           { s: 'Escrivão da cidade', t: 'Efésios! Estes homens não roubaram templos nem blasfemaram contra a nossa deusa. Se Demétrio tem uma queixa, os tribunais estão abertos.', r: 'At 19:35-38' },
           { s: 'Escrivão da cidade', t: 'Corremos o risco de ser acusados de rebelião por causa deste dia. Dispersem-se!', r: 'At 19:40-41' },
-          { s: 'Priscila', t: 'Você salvou as cartas! Paulo segue para a Macedônia e depois para Jerusalém… e, como prisioneiro, para Roma. Leve as cópias para a igreja de Roma.', r: 'At 20:1 · At 28:16' },
+          { s: 'Priscila', t: 'Você salvou as cartas! Paulo segue para a Macedônia e depois para Jerusalém… e, como prisioneiro, para Roma. Leve as cópias para a igreja de Roma.', f: 1, r: 'At 20:1 · At 28:16' },
         ]);
         ctx.complete('efe_tumulto');
         crowd.wander();

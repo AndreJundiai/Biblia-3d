@@ -1,14 +1,21 @@
 // Textos do mundo aberto: falas do povo, parábolas escondidas, capítulos da história.
 export const STORY = [
-  { id: 'belem', done: 'belem_gruta', x: 34, z: 578, title: 'A noite dos pastores', hint: 'Pastores nos campos de Belém' },
-  { id: 'galileia', done: 'gal_tempestade', x: 196, z: -520, title: 'O chamado à beira-mar', hint: 'Margem do lago, perto de Cafarnaum' },
-  { id: 'jerusalem', done: 'jer_tumulo', x: 28, z: 356, title: 'A semana em Jerusalém', hint: 'Dentro dos muros de Jerusalém' },
-  { id: 'damasco', done: 'dam_ananias', x: 420, z: -731, title: 'O caminho de Damasco', hint: 'Estrada do norte, além do lago' },
-  { id: 'efeso', done: 'efe_tumulto', x: -575, z: -150, title: 'Navio para Éfeso', hint: 'Porto de Cesareia' },
-  { id: 'roma', done: 'rom_entrega', x: -575, z: -150, title: 'Navio para Roma', hint: 'Porto de Cesareia' },
-  { id: 'patmos', done: 'pat_visao', x: -575, z: -150, title: 'Barco para Patmos', hint: 'Porto de Cesareia' },
-  { id: 'visao', done: 'vis_selos', x: -575, z: -150, title: 'A visão', hint: 'Porto de Cesareia' },
-  { id: 'novajerusalem', done: 'nj_fim', x: -575, z: -150, title: 'A cidade santa', hint: 'Porto de Cesareia' },
+  { id: 'belem', done: 'belem_gruta', x: 34, z: 578, title: 'A noite dos pastores', hint: 'Campos ao sul de Belém', ano: 'c. 6–4 a.C.', motivo: 'Confirme em que noite você caiu: ache os pastores',
+    porque: ['O aparelho marca o reinado de Herodes. Se isso for verdade, há pastores no campo, ao sul daqui, e esta é a noite de Lucas 2.', 'Preciso ver com os meus olhos se isto é um sonho. Vou procurar os pastores no campo.'], diario: 'Eu sabia a história de cor. Não sabia o cheiro da palha, nem que a criança chorava. Fiquei em silêncio. Era ele.' },
+  { id: 'galileia', done: 'gal_tempestade', x: 196, z: -520, title: 'O chamado à beira-mar', hint: 'Margem do lago, perto de Cafarnaum', ano: 'c. 28–30 d.C.', motivo: 'Trinta anos se passaram: encontre o homem que aquela criança se tornou',
+    porque: ['O celular tremeu e a data saltou trinta anos. Para mim foi um piscar de olhos.', 'Falam de um mestre que chama pescadores, no lago da Galileia. O menino cresceu. Quero ouvir o que ele diz.'], diario: 'Ele falou de não se preocupar com o amanhã, e parecia que falava comigo. Depois mandou o vento calar. O vento calou.' },
+  { id: 'jerusalem', done: 'jer_tumulo', x: 28, z: 356, title: 'A semana em Jerusalém', hint: 'Dentro dos muros de Jerusalém', ano: 'c. 30 ou 33 d.C.', motivo: 'Suba para a Páscoa. Você sabe o que vai acontecer e não pode impedir',
+    porque: ['Todos sobem para a Páscoa. Eu sei o que vai acontecer em Jerusalém, e ninguém aqui sabe.', 'Pensei em avisar. Mas ele mesmo disse que veio para isso (Mc 10:45). O que me resta é não fugir. Vou subir com eles.'], diario: 'Saber o fim não me ajudou em nada na sexta-feira. No domingo, Maria veio correndo. O túmulo estava vazio.' },
+  { id: 'damasco', done: 'dam_ananias', x: 420, z: -731, title: 'O caminho de Damasco', hint: 'Estrada do norte, além do lago', ano: 'c. 33–36 d.C.', motivo: 'Saulo saiu para prender os discípulos: siga a comitiva',
+    porque: ['Estão prendendo gente que conheci. Um homem chamado Saulo saiu com cartas para fazer o mesmo em Damasco.', 'Li as cartas dele a vida inteira. Preciso ver quem ele era antes. Vou pela estrada do norte.'], diario: 'Tive raiva dele na estrada. Depois vi Ananias, com medo, entrar na casa e chamá-lo de irmão.' },
+  { id: 'efeso', done: 'efe_tumulto', x: -575, z: -150, title: 'Navio para Éfeso', hint: 'Porto de Cesareia', ano: 'c. 52–55 d.C.', motivo: 'Ajude Priscila e Áquila a guardar as cópias das cartas',
+    porque: ['Outro salto: quase vinte anos. A mensagem já atravessou o mar.', 'Priscila e Áquila trabalham com Paulo em Éfeso, e as cartas começam a circular. Copiar e guardar texto é algo que sei fazer. Há um navio em Cesareia.'], diario: 'Duas horas de gritos no teatro, e quase ninguém sabia o motivo. Parecia uma rede social. Salvamos os manuscritos.' },
+  { id: 'roma', done: 'rom_entrega', x: -575, z: -150, title: 'Navio para Roma', hint: 'Porto de Cesareia', ano: 'c. 60–62 d.C.', motivo: 'Leve as cópias a Paulo, preso em Roma, e à igreja',
+    porque: ['Paulo está preso em Roma, e as cópias precisam chegar à igreja de lá.', 'Alguém precisa levá-las. Desta vez não vou só olhar.'], diario: 'Ele está acorrentado e é o homem mais livre que já conheci. Entreguei as cartas. Um dia elas vão chegar até Jundiaí.' },
+  { id: 'patmos', done: 'pat_visao', x: -575, z: -150, title: 'Barco para Patmos', hint: 'Porto de Cesareia', ano: 'c. 95 d.C.', motivo: 'Procure João, exilado em Patmos: talvez ele entenda por que você veio',
+    porque: ['Mais de trinta anos de uma vez. Quase todos que conheci já morreram.', 'Resta João, exilado numa ilha. Se alguém pode me ajudar a entender o que testemunhei, é ele.'], diario: 'Ele não perguntou de que ano eu vinha. Disse apenas: "Escreva o que você viu" era a ordem que recebera.' },
+  { id: 'visao', done: 'vis_selos', x: -575, z: -150, title: 'A visão', hint: 'Porto de Cesareia', ano: 'fora do tempo', motivo: 'Atravesse a porta aberta', porque: ['O relógio do aparelho parou.', 'João chama isto de porta aberta. Vou atravessar.'], diario: 'Não eram previsões para decifrar. Era um trono, e nele não havia ninguém com medo.' },
+  { id: 'novajerusalem', done: 'nj_fim', x: -575, z: -150, title: 'A cidade santa', hint: 'Porto de Cesareia', ano: 'fora do tempo', motivo: 'Siga o rio até a árvore da vida', porque: ['A linha do tempo termina aqui.', 'Se existe um caminho de volta, passa por esta cidade.'], diario: 'Procurei uma saída e encontrei um lar. Agora sei o que fazer com o que sei: contar.' },
 ];
 
 // Doze rolos: parábolas, resumidas com palavras próprias

@@ -7,7 +7,7 @@ module.exports = async function run(nome, corpo, { quality = 'baixa', touch = fa
   p.on('pageerror', e => { bad++; console.log('ERRO', e.stack); });
   p.on('console', m => { if (m.type() === 'error') { bad++; console.log('ERRO', m.text().slice(0, 600)); } });
   await p.addInitScript(([q, s]) => { localStorage.setItem('testemunha-quality', q); if (s) localStorage.setItem('testemunha-save', s); }, [quality, save]);
-  await p.goto(process.env.JOGO || 'http://localhost:8123/index.html');
+  await p.goto(process.env.JOGO || 'http://localhost:8123/index.html?prologo=0');
   await p.waitForFunction('window.__game && !document.getElementById("loading").textContent && window.__game.cast.ready', null, { timeout: 60000 });
   // só lógica: sem desenhar nem compilar shaders (as fotos ficam para tools/validation)
   await p.evaluate(() => { const r = __game.renderer; r.compile = r.render = () => {}; __game.env.updateEnvMap = () => {}; });

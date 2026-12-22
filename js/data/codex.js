@@ -3,8 +3,9 @@
 import { PARABLES } from '../sandbox/content.js';
 
 export const CODEX = {
-  intro: { cat: 'Sobre', title: 'A Testemunha', text: 'Você é uma testemunha anônima do século I. Não muda a história: caminha por ela. De Belém a Patmos, cada encontro está ancorado em um livro e capítulo do Novo Testamento. As falas são paráfrases — abra sua Bíblia na referência indicada para ler o texto completo.' },
+  intro: { cat: 'Sobre', title: 'O Viajante do Tempo', text: 'A viagem de André é ficção; a Bíblia não ensina viagem no tempo. André não muda a história: caminha por ela. De Belém a Patmos, cada encontro está ancorado em um livro e capítulo do Novo Testamento. As falas são paráfrases — abra sua Bíblia na referência indicada para ler o texto completo.' },
 
+  kairos: { cat: 'Sobre', title: 'Kairós', ref: 'Mc 1:15 · Gl 4:4', text: 'O grego usa mais de uma palavra para tempo. Chrónos costuma indicar duração; kairós, a ocasião, o momento oportuno. Em Marcos 1:15, "o kairós se cumpriu". A diferença entre os termos não é rígida, e Gálatas 4:4 usa chrónos para dizer algo parecido.' },
   // ---------------- Lugares
   belem: { cat: 'Lugares', title: 'Belém', ref: 'Mt 2:1-12 · Lc 2:1-20 · Mq 5:2', text: 'Pequena aldeia da Judeia a cerca de 9 km de Jerusalém, cidade de Davi. Muitas casas eram construídas sobre grutas de calcário usadas como estábulo; daí a antiga tradição de que o nascimento ocorreu numa gruta. A manjedoura era um cocho de pedra ou barro.' },
   galileia: { cat: 'Lugares', title: 'Cafarnaum e o Mar da Galileia', ref: 'Mt 4:13 · Mc 1:21 · Lc 5:1-11', text: 'Lago de água doce de ~21 km, a 210 m abaixo do nível do mar, cercado de colinas de basalto. Cafarnaum era uma vila de pescadores na rota comercial, com casas de basalto escuro agrupadas em pátios e uma sinagoga. Os ventos que descem das colinas podem levantar tempestades súbitas.' },

@@ -102,7 +102,7 @@ export default {
         { s: 'Voz', t: 'Saulo, Saulo, por que você me persegue?', r: 'At 9:4' },
         { s: 'Saulo', t: 'Quem és tu, Senhor?', r: 'At 9:5' },
         { s: 'Voz', t: 'Eu sou Jesus, a quem você persegue. Levante-se, entre na cidade, e lhe será dito o que você deve fazer.', r: 'At 9:5-6' },
-        { s: 'Soldado da escolta', t: 'Você ouviu a voz? Eu não vi ninguém… Ele está cego! Ajude-me a guiá-lo pela mão.', r: 'At 9:7-8' },
+        { s: 'Soldado da escolta', t: 'Você ouviu a voz? Eu não vi ninguém… Ele está cego! Ajude-me a guiá-lo pela mão.', f: 1, r: 'At 9:7-8' },
         { s: 'Você', t: 'Saulo tremia. Este é o homem que arrastava os discípulos para a prisão.', choices: [
           { t: 'Segurar a mão dele e guiá-lo até Damasco.', v: { amor: 2 }, set: ['saulo', 'guiou'] },
           { t: 'Caminhar ao lado, desconfiado, mas sem abandoná-lo.', v: { esperanca: 1 } },
@@ -124,11 +124,11 @@ export default {
       enabled: () => evDone() && !state.isDone('dam_ananias'),
       action: async () => {
         await ctx.say([
-          { s: 'Ananias', t: 'O Senhor me disse numa visão: "Vá à rua chamada Direita e procure, na casa de Judas, um homem de Tarso chamado Saulo."', r: 'At 9:10-11', codex: 'damasco' },
-          { s: 'Ananias', t: 'Eu respondi: "Senhor, tenho ouvido falar do mal que esse homem fez aos teus santos!" Mas o Senhor disse: "Vá, pois ele é instrumento que escolhi."', r: 'At 9:13-15' },
+          { s: 'Ananias', t: 'O Senhor me disse numa visão: "Vá à rua chamada Direita e procure, na casa de Judas, um homem de Tarso chamado Saulo."', f: 1, r: 'At 9:10-11', codex: 'damasco' },
+          { s: 'Ananias', t: 'Eu respondi: "Senhor, tenho ouvido falar do mal que esse homem fez aos teus santos!" Mas o Senhor disse: "Vá, pois ele é instrumento que escolhi."', f: 1, r: 'At 9:13-15' },
           { s: 'Ananias', t: 'Irmão Saulo, o Senhor Jesus me enviou para que você volte a ver.', r: 'At 9:17' },
           { s: 'Narrador', t: 'Imediatamente caiu dos olhos de Saulo algo como escamas, e ele voltou a ver. Foi batizado, e logo começou a anunciar nas sinagogas que Jesus é o Filho de Deus.', r: 'At 9:18-20', codex: 'paulo' },
-          { s: 'Ananias', t: 'Anos se passarão. Ele viajará por todo o mar — Antioquia, Galácia, Macedônia, Acaia — e escreverá cartas às igrejas. Uma delas está em Éfeso.', r: 'At 13–19' },
+          { s: 'Ananias', t: 'Anos se passarão. Ele viajará por todo o mar — Antioquia, Galácia, Macedônia, Acaia — e escreverá cartas às igrejas. Uma delas está em Éfeso.', f: 1, r: 'At 13–19' },
         ]);
         ctx.complete('dam_ananias');
         state.unlockRegion('efeso');

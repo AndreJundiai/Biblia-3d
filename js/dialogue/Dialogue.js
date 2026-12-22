@@ -2,6 +2,7 @@
 // que alimentam as virtudes de 1 Coríntios 13:13 (fé, esperança, amor) e desbloqueio do códice.
 //
 // Formato de uma fala:
+//   f: 1 marca fala inventada para o jogo a partir do texto citado; sem r, a tela avisa que a fala é ficção.
 //   { s: 'Orador', t: 'Texto', r: 'Mt 5:3', codex: 'id', choices: [{ t, v: { amor: 1 }, set: ['chave', 'valor'], then: [falas...] }] }
 export class Dialogue {
   constructor(state, input, audio) {
@@ -36,7 +37,7 @@ export class Dialogue {
     if (typeof line === 'function') { line(); return this.next(); }
     this.current = line;
     this.speakerEl.textContent = line.s || '';
-    this.refEl.textContent = line.r ? `— ${line.r}` : '';
+    this.refEl.textContent = line.f ? `fala do jogo, a partir de ${line.r}` : line.r ? `— ${line.r}` : ['', 'Você', 'Narrador', 'André'].includes(line.s ?? '') ? '' : 'fala criada para o jogo';
     this.choicesEl.innerHTML = '';
     this.hintEl.style.visibility = line.choices ? 'hidden' : 'visible';
     if (line.codex && this.state.unlockCodex(line.codex)) this.onToast('Nova entrada no Códice');
@@ -69,6 +70,7 @@ export class Dialogue {
 
   choose(c) {
     if (c.v) for (const [k, n] of Object.entries(c.v)) { this.state.addVirtue(k, n); }
+    (this.state.data.decisions ||= []).push({ t: c.t, onde: this.where?.() ?? '' }); this.state.save();
     if (c.set) this.state.setChoice(c.set[0], c.set[1]);
     if (c.then) this.queue.unshift(...c.then);
     this.current = null;
@@ -87,7 +89,7 @@ export class Dialogue {
     const inp = this.input;
     if (this.current?.choices && !this.typing) {
       for (let i = 0; i < this.current.choices.length; i++) if (inp.pressed.has(String(i + 1))) return this.choose(this.current.choices[i]);
-    } else if (inp.pressed.has(' ') || inp.pressed.has('e') || inp.pressed.has('enter')) this.advance();
+    } else if (inp.pressed.has(' ') || inp.pressed.has('e') || inp.pressed.has('enter') || inp.pressed.has('attack')) this.advance();
   }
 
   finish() {

@@ -131,10 +131,10 @@ export default {
       enabled: () => !state.isDone('gal_pedro'),
       action: async () => {
         await ctx.say([
-          { s: 'Simão', t: 'Passamos a noite inteira no lago e não pegamos nada. Nada! E então o Mestre pediu para lançarmos as redes de novo, em pleno dia.', r: 'Lc 5:5' },
-          { s: 'André', t: 'As redes quase arrebentaram. Tivemos de chamar Tiago e João com o outro barco.', r: 'Lc 5:6-7', codex: 'pedro' },
-          { s: 'Simão', t: 'Ele disse: "Venham comigo, e eu os farei pescadores de gente." Vamos deixar as redes. Ele está subindo o monte — todos estão indo ouvi-lo.', r: 'Mt 4:19-20 · Mt 5:1' },
-          { s: 'Simão', t: 'Repare nas casas: basalto, telhado de barro. Outro dia uns homens abriram o telhado de uma delas para descer um paralítico!', r: 'Mc 2:4', codex: 'casas' },
+          { s: 'Simão', t: 'Passamos a noite inteira no lago e não pegamos nada. Nada! E então o Mestre pediu para lançarmos as redes de novo, em pleno dia.', f: 1, r: 'Lc 5:5' },
+          { s: 'André', t: 'As redes quase arrebentaram. Tivemos de chamar Tiago e João com o outro barco.', f: 1, r: 'Lc 5:6-7', codex: 'pedro' },
+          { s: 'Simão', t: 'Ele disse: "Venham comigo, e eu os farei pescadores de gente." Vamos deixar as redes. Ele está subindo o monte — todos estão indo ouvi-lo.', f: 1, r: 'Mt 4:19-20 · Mt 5:1' },
+          { s: 'Simão', t: 'Repare nas casas: basalto, telhado de barro. Outro dia uns homens abriram o telhado de uma delas para descer um paralítico!', f: 1, r: 'Mc 2:4', codex: 'casas' },
           { s: 'Você', t: 'Como responder?', choices: [
             { t: '"Deixar tudo? Eu também iria."', v: { fe: 1 } },
             { t: '"Posso ajudar a guardar as redes de vocês."', v: { amor: 1 } },
@@ -163,7 +163,7 @@ export default {
             { t: 'Perguntar-se se isso é possível.', v: { esperanca: 1 } },
           ] },
           { s: 'O Mestre', t: 'Portanto, não se preocupem com o amanhã. Busquem primeiro o Reino de Deus.', r: 'Mt 6:33-34' },
-          { s: 'Simão', t: 'Ao entardecer ele quer atravessar para o outro lado do lago. Venha conosco no barco!', r: 'Mc 4:35' },
+          { s: 'Simão', t: 'Ao entardecer ele quer atravessar para o outro lado do lago. Venha conosco no barco!', f: 1, r: 'Mc 4:35' },
         ]);
         ctx.complete('gal_sermao');
         crowd.wander();

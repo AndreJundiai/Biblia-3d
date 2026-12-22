@@ -128,7 +128,7 @@ export default {
         ctx.audio.setMood({ crowd: 1 });
         await ctx.say([
           { s: 'Multidão', t: 'Hosana ao Filho de Davi! Bendito o que vem em nome do Senhor! Hosana nas alturas!', r: 'Mt 21:9', codex: 'entrada' },
-          { s: 'Mulher com ramos', t: 'Ele vem montado num jumentinho, como disse o profeta Zacarias: "Eis que o teu rei vem a ti, humilde."', r: 'Zc 9:9 · Mt 21:5' },
+          { s: 'Mulher com ramos', t: 'Ele vem montado num jumentinho, como disse o profeta Zacarias: "Eis que o teu rei vem a ti, humilde."', f: 1, r: 'Zc 9:9 · Mt 21:5' },
           { s: 'Fariseu', t: 'Mestre, repreende os teus discípulos!', r: 'Lc 19:39' },
           { s: 'O Mestre', t: 'Eu lhes digo: se eles se calarem, as pedras clamarão.', r: 'Lc 19:40' },
           { s: 'Você', t: 'Você tem um manto nas costas…', choices: [
@@ -154,14 +154,14 @@ export default {
       enabled: () => state.isDone('jer_entrada') && !state.isDone('jer_templo'),
       action: async () => {
         await ctx.say([
-          { s: 'Levita', t: 'Quarenta e seis anos já se passaram desde que Herodes começou esta reconstrução, e ainda não terminou.', r: 'Jo 2:20', codex: 'jerusalem' },
-          { s: 'Levita', t: 'Ontem aquele galileu derrubou as mesas dos cambistas no Pátio dos Gentios. Disse: "A minha casa será chamada casa de oração para todos os povos."', r: 'Mc 11:15-17 · Is 56:7' },
+          { s: 'Levita', t: 'Quarenta e seis anos já se passaram desde que Herodes começou esta reconstrução, e ainda não terminou.', f: 1, r: 'Jo 2:20', codex: 'jerusalem' },
+          { s: 'Levita', t: 'Ontem aquele galileu derrubou as mesas dos cambistas no Pátio dos Gentios. Disse: "A minha casa será chamada casa de oração para todos os povos."', f: 1, r: 'Mc 11:15-17 · Is 56:7' },
           { s: 'Levita', t: 'Aqui se fala aramaico; os peregrinos da diáspora falam grego; os romanos da Fortaleza Antônia, latim; e lemos a Torá em hebraico.', codex: 'idiomas' },
           { s: 'Viúva', t: '(Ela deposita duas pequenas moedas no gazofilácio — tudo o que tinha para viver.)', r: 'Mc 12:41-44', choices: [
             { t: 'Admirar em silêncio a generosidade dela.', v: { amor: 1 } },
             { t: 'Dar também o que você tem.', v: { amor: 1, fe: 1 } },
           ] },
-          { s: 'Levita', t: 'Dizem que o Sinédrio quer prendê-lo antes da festa. Que o Eterno tenha misericórdia.', r: 'Mc 14:1-2' },
+          { s: 'Levita', t: 'Dizem que o Sinédrio quer prendê-lo antes da festa. Que o Eterno tenha misericórdia.', f: 1, r: 'Mc 14:1-2' },
         ]);
         ctx.complete('jer_templo');
       },
@@ -229,10 +229,10 @@ export default {
       action: async () => {
         ctx.audio.chord([0, 4, 7, 11, 14, 19], 0.25);
         await ctx.say([
-          { s: 'Maria Madalena', t: 'A pedra… a pedra foi removida! Eles levaram o Senhor, e não sei onde o puseram!', r: 'Jo 20:1-2', codex: 'ressurreicao' },
+          { s: 'Maria Madalena', t: 'A pedra… a pedra foi removida! Eles levaram o Senhor, e não sei onde o puseram!', f: 1, r: 'Jo 20:1-2', codex: 'ressurreicao' },
           { s: 'Narrador', t: 'Dentro, apenas os lençóis de linho dobrados, e o pano da cabeça enrolado à parte.', r: 'Jo 20:6-7' },
           { s: 'Anjo', t: 'Por que vocês buscam entre os mortos aquele que vive? Ele não está aqui; ressuscitou!', r: 'Lc 24:5-6' },
-          { s: 'Maria Madalena', t: 'Ele me chamou pelo nome. "Maria." Eu vi o Senhor!', r: 'Jo 20:16-18', choices: [
+          { s: 'Maria Madalena', t: 'Ele me chamou pelo nome. "Maria." Eu vi o Senhor!', f: 1, r: 'Jo 20:16-18', choices: [
             { t: 'Correr para contar aos outros.', v: { esperanca: 2 } },
             { t: 'Ajoelhar-se no jardim.', v: { fe: 2 } },
           ] },

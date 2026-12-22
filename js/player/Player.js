@@ -64,7 +64,7 @@ export class Player {
     this.heading = heading;
     this.yaw = heading + Math.PI;
     this.dist = 6;
-    this.model.visible = true;
+    this.model.visible = !this.firstPerson; if (this.firstPerson) this.pitch = 0.05;
     this.animate(0);
     this.updateCamera(1, true);
   }
@@ -370,6 +370,10 @@ export class Player {
   }
 
   updateCamera(dt, snap = false) {
+    if (this.firstPerson) { // interiores: nos olhos de André
+      this.pitch = clamp(this.pitch, -0.9, 0.9); const p = this.pitch, x = this.pos.x, y = this.pos.y + 1.62, z = this.pos.z; this.camera.position.set(x, y, z);
+      this.camera.lookAt(x - Math.sin(this.yaw) * Math.cos(p), y - Math.sin(p), z - Math.cos(this.yaw) * Math.cos(p)); this.camTarget.set(x, y, z); this.camD = 3; return;
+    }
     if (this.cart && this.inside && this.boardT <= 0) {
       const c = this.cart, b = c.body, e = c.seat(this._t), h = b.heading; e.y += c.standing ? 1.62 : 0.80; e.x += Math.sin(h) * 0.10; e.z += Math.cos(h) * 0.10;
       this.camera.position.copy(e); this.pitch = clamp(this.pitch, -0.7, 0.9); const p = this.pitch + b.pitch * -0.6;

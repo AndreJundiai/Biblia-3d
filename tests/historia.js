@@ -22,7 +22,7 @@ const { chromium } = require('playwright');
       const g = window.__game;
       const dlg = !document.getElementById('dialogue').classList.contains('hidden');
       const choices = document.querySelectorAll('#dialogue .choices button').length;
-      const its = g.world.interactables.filter(i => i.enabled() && (g.state.data.region !== 'terra' || i.id === 'historia'));
+      const its = g.world.interactables.filter(i => i.enabled() && !i.id.startsWith('jun_janela') && (g.state.data.region !== 'terra' || i.id === 'historia'));
       return { region: g.state.data.region, dlg, choices, its: its.map(i => i.id), boat: !!g.player.boat, obj: document.getElementById('objective').textContent, busy: g.ctx.busy(), ending: !document.getElementById('title-screen').classList.contains('hidden') };
     });
     if (st.region !== lastRegion) { console.log('==> REGION', st.region, '|', st.obj, '| t=', ((Date.now()-t0)/1000).toFixed(0)); lastRegion = st.region; }
@@ -30,10 +30,11 @@ const { chromium } = require('playwright');
     if (st.ending && st.region === 'novajerusalem') { fim = true; console.log('fim da história'); break; }
     if (st.dlg) {
       if (st.choices) await page.click('#dialogue .choices button');
-      else await page.click('#dialogue .text');
+      else await page.keyboard.press('e');
       await page.waitForTimeout(120);
       continue;
     }
+    if (await page.evaluate(() => { const k = document.getElementById('kairos'); if (k.classList.contains('hidden')) return false; window.__reg = (window.__reg ?? 0) + 1; k.querySelector('.close').click(); return true; })) { console.log('  registro do capítulo'); continue; }
     if (st.busy) { await page.waitForTimeout(300); continue; }
     // Ações especiais
     const special = await page.evaluate(() => {

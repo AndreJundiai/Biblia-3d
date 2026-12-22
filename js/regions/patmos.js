@@ -78,7 +78,7 @@ export default {
       action: async () => {
         await ctx.say([
           { s: 'João', t: 'Eu, João, irmão e companheiro de vocês no sofrimento, no Reino e na perseverança em Jesus, estou nesta ilha por causa da palavra de Deus.', r: 'Ap 1:9', codex: 'joao' },
-          { s: 'João', t: 'Já sou velho. Vi o Senhor junto ao mar, na Galileia. Vi o túmulo vazio. Fui o único dos Doze que chegou a esta idade.', r: 'Jo 21:20-24' },
+          { s: 'João', t: 'Já sou velho. Vi o Senhor junto ao mar, na Galileia. Vi o túmulo vazio. Dos Doze, dizem que só eu cheguei a esta idade.', f: 1, r: 'Jo 21:20-24' },
           { s: 'João', t: 'Era o dia do Senhor. Ouvi atrás de mim uma voz forte, como de trombeta.', r: 'Ap 1:10', sfx: 'shofar', codex: 'patmos' },
           { s: 'João', t: '"Escreva num livro o que você vê e envie às sete igrejas: Éfeso, Esmirna, Pérgamo, Tiatira, Sardes, Filadélfia e Laodiceia."', r: 'Ap 1:11' },
           { s: 'João', t: 'Venha. Entre na gruta comigo. O que vou lhe mostrar não pode ser dito com palavras comuns — só com imagens.', choices: [

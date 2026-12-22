@@ -28,6 +28,9 @@ import terra from './regions/terra.js';
 import { LEGEND, drawIcon } from './sandbox/HUD.js';
 import { TRY } from './sandbox/content.js';
 import { HALF, SIZE } from './sandbox/geography.js';
+import jundiai from './regions/jundiai.js';
+import { Kairos } from './ui/Kairos.js';
+import { STORY } from './sandbox/content.js';
 import belem from './regions/belem.js';
 import galileia from './regions/galileia.js';
 import jerusalem from './regions/jerusalem.js';
@@ -38,7 +41,7 @@ import patmos from './regions/patmos.js';
 import visao from './regions/visao.js';
 import novajerusalem from './regions/novajerusalem.js';
 
-export const REGIONS = [terra, belem, galileia, jerusalem, damasco, efeso, roma, patmos, visao, novajerusalem];
+export const REGIONS = [terra, jundiai, belem, galileia, jerusalem, damasco, efeso, roma, patmos, visao, novajerusalem];
 // Capítulos encadeados não voltam ao mundo aberto entre si
 const CHAIN = ['visao', 'novajerusalem'];
 const REGION_BY_ID = Object.fromEntries(REGIONS.map(r => [r.id, r]));
@@ -142,7 +145,7 @@ scene.add(lightningLight);
 const $ = s => document.querySelector(s);
 const ui = {
   fade: $('#fade'), title: $('#title-screen'), hud: $('#hud'), region: $('#region-name'), objective: $('#objective'),
-  prompt: $('#prompt'), toast: $('#toast'), card: $('#chapter-card'), codex: $('#codex'), map: $('#map'), pause: $('#pause'),
+  prompt: $('#prompt'), toast: $('#toast'), card: $('#chapter-card'), codex: $('#codex'), kairos: $('#kairos'), map: $('#map'), pause: $('#pause'),
   touch: $('#touch'),
 };
 let toastTimer = 0;
@@ -170,7 +173,7 @@ state.on('virtue', name => {
   const el = document.querySelector(`.virtue[data-v="${name}"]`);
   if (!el) return;
   el.classList.remove('pulse'); void el.offsetWidth; el.classList.add('pulse');
-  toast({ fe: '+ Fé', esperanca: '+ Esperança', amor: '+ Amor' }[name]);
+  toast({ fe: '+ Discernimento', esperanca: '+ Coragem', amor: '+ Empatia' }[name]);
 });
 state.on('codex', id => { if (!dialogue.active) toast(`Códice: ${CODEX[id]?.title ?? id}`); });
 
@@ -212,7 +215,7 @@ const ctx = {
   },
   toast,
   complete: id => { state.complete(id); refreshHUD(); audio.chord([0, 4, 7], 0.18); },
-  travel: (id, opts = {}) => loadRegion(CHAIN.includes(id) ? id : 'terra', opts),
+  travel: async (id, opts = {}) => { if (await registro()) return loadRegion(CHAIN.includes(id) ? id : 'terra', opts); },
   wait: sleep,
   fade: async (ms, mid) => { busyCount++; await fadeTo(true, false, ms / 2); await mid?.(); await fadeTo(false, false, ms / 2); busyCount--; },
   flash: async (color = 'white', ms = 800) => { await fadeTo(true, color === 'white', ms / 3); await sleep(ms / 3); await fadeTo(false, color === 'white', ms / 3); },
@@ -225,7 +228,11 @@ const ctx = {
     setTimeout(() => { lightningLight.intensity = 4; }, 180);
     setTimeout(() => { lightningLight.intensity = 0; audio.rumble(2.5); }, 260);
   },
-  ending: () => showEnding(),
+  ending: async () => {
+    if (!await registro()) return;
+    await ctx.say([{ s: 'André', t: 'O celular acendeu pela última vez: Jundiaí, 2027. A mesma mesa, a mesma tela, a mesma madrugada.' }, { s: 'André', t: 'Eu pedi para entender. Agora sei o que fazer com o que vi: abrir o livro, e contar.' }]);
+    showEnding();
+  },
 };
 
 let slow = 0;
@@ -235,7 +242,7 @@ async function loadRegion(id, { white = false } = {}) {
   ui.prompt.classList.add('hidden');
   await fadeTo(true, white, white ? 1600 : 900);
   if (ctx.sandbox) { ctx.sandbox.destroy(); ctx.sandbox = null; }
-  player.boat = null; player.dismount();
+  player.boat = null; player.dismount(); player.firstPerson = !!r.firstPerson; kairos.region = r.id;
   $('#loading-tip').textContent = r.id === 'terra' ? 'Preparando a terra…' : '';
   if (r.id === 'terra' && !models.ready) await Promise.race([models.load().catch(() => {}), sleep(12000)]);   // sem os modelos, valem as casas simples
   await sleep(30);
@@ -250,7 +257,7 @@ async function loadRegion(id, { white = false } = {}) {
   current = r;
   state.data.region = r.id;
   state.unlockRegion(r.id);
-  if (r.id !== 'terra') state.unlockCodex(r.id === 'novajerusalem' ? 'novaJerusalem' : r.id);
+  if (r.id !== 'terra' && r.id !== 'jundiai') state.unlockCodex(r.id === 'novajerusalem' ? 'novaJerusalem' : r.id);
   state.save();
   const at = r.start ? r.start(state, from) : r.spawn;
   world.focus = new THREE.Vector3(at.x, 0, at.z);
@@ -271,19 +278,36 @@ async function loadRegion(id, { white = false } = {}) {
   loading = false;
   fadeTo(false, white, white ? 2000 : 1200);
   if (r.id !== 'terra' || !from) showCard(r);
-  else if (from !== 'terra') ctx.banner('De volta à estrada', 'A história continua na estrela dourada');
+  if (r.id === 'terra') arrive(from);
+}
+// Fim de capítulo: antes de partir, o KAIROS separa Bíblia, reconstrução, interpretação e ficção. Devolve false se o jogador foi para outro lugar.
+async function registro() {
+  const from = current?.id, fim = STORY.find(s => s.id === from); if (!fim || !state.isDone(fim.done)) return true;
+  busyCount++; try { await sleep(400); openPanel(ui.kairos); kairos.study = from; kairos.show('registro'); while (paused) await sleep(120); } finally { busyCount--; }
+  return current?.id === from && !loading;
+}
+// Chegada ao mundo aberto: por que André segue viagem
+async function arrive(from) {
+  const c = state.data.choices, fim = STORY.find(s => s.id === from), next = STORY.find(s => !state.isDone(s.done)); busyCount++;
+  try {
+    if (from === 'jundiai' && !c.despertar) {
+      state.setChoice('despertar', 1); await sleep(1300);
+      await ctx.say([{ s: 'André', t: 'Terra. Estou deitado numa estrada de terra. Cadê o apartamento?' }, { s: 'Pastor de passagem', t: 'Achei que estivesse morto! E que roupas são essas? Ninguém vai deixar você entrar em Belém assim. Tome: túnica, sandálias e cajado. Eram do meu irmão.' }, { s: 'André', t: 'Entendi cada palavra, e não era português. O celular liga, mas sem sinal. Há um aplicativo que eu nunca instalei: KAIROS.', codex: 'kairos' }, { s: 'KAIROS', t: 'Você testemunha. Você não altera. Abra o aparelho com K. Para estudar um acontecimento, use B.' }]);
+    }
+    if (next && !c['pq_' + next.id] && ctx.sandbox && (from === 'jundiai' || (fim && state.isDone(fim.done)))) { state.setChoice('pq_' + next.id, 1); await sleep(250); await ctx.say(next.porque.map(t => ({ s: 'André', t }))); ctx.banner(next.title, next.hint); }
+  } finally { busyCount--; }
 }
 
 // ------------------------------------------------------------------ Painéis
 function openPanel(el) {
   input.release();
   if (el === ui.pause) renderDiary();
-  for (const p of [ui.codex, ui.map, ui.pause]) p.classList.toggle('hidden', p !== el);
+  for (const p of [ui.codex, ui.map, ui.pause, ui.kairos]) p.classList.toggle('hidden', p !== el);
   paused = true;
   input.enabled = false;
 }
 function closePanels(e) {
-  for (const p of [ui.codex, ui.map, ui.pause]) p.classList.add('hidden');
+  for (const p of [ui.codex, ui.map, ui.pause, ui.kairos]) p.classList.add('hidden');
   if (ui.title.classList.contains('hidden')) { paused = false; input.enabled = true; if (e?.type === 'click') input.lock(); }
 }
 document.querySelectorAll('.panel .close').forEach(b => b.addEventListener('click', closePanels));
@@ -318,6 +342,9 @@ function renderCodex(selected) {
   }
 }
 
+const kairos = new Kairos(state, { openMap: () => openMap() });
+dialogue.where = () => current?.title ?? '';
+function openKairos(tab) { if (ctx.busy()) return; if (current?.id === 'jundiai') return toast('O celular está carregando ao lado da cama.'); const seen = ctx.sandbox?.showPhone(); openPanel(ui.kairos); if (tab === 'exegeta') kairos.study = kairos.current(current?.id); kairos.show(tab); return seen; }
 const mapCanvas = $('#map-canvas');
 let mapMode = 'terra';
 function openMap() { openPanel(ui.map); mapMode = ctx.sandbox ? 'terra' : 'mundo'; paintMap(); }
@@ -332,7 +359,7 @@ function paintMap() {
   if (hub) {
     ctx.sandbox.hud.bigMap(mapCanvas);
     for (const [k, n] of LEGEND) { const s = document.createElement('span'), c = document.createElement('canvas'); c.width = c.height = 44; drawIcon(c.getContext('2d'), k, 22, 22, 14); s.append(c, n); lg.append(s); }
-  } else { mapCanvas.width = 900; mapCanvas.height = 520; drawMap(mapCanvas, REGIONS.filter(r => r.id !== 'terra'), state, current); }
+  } else { mapCanvas.width = 900; mapCanvas.height = 520; drawMap(mapCanvas, REGIONS.filter(r => r.id !== 'terra' && r.id !== 'jundiai'), state, current); }
 }
 $('#map-mode').addEventListener('click', () => { mapMode = mapMode === 'terra' ? 'mundo' : 'terra'; paintMap(); });
 function renderDiary() {
@@ -348,20 +375,21 @@ mapCanvas.addEventListener('click', e => {
     ctx.sandbox.waypoint = w && Math.hypot(w.x - x, w.z - z) < 30 ? null : { x, z };
     return paintMap();
   }
-  const id = mapHitTest(REGIONS.filter(q => q.id !== 'terra'), state, (e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height);
+  const id = mapHitTest(REGIONS.filter(q => q.id !== 'terra' && q.id !== 'jundiai'), state, (e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height);
   if (id && id !== current?.id) { closePanels(); loadRegion(id); }
 });
 
 document.querySelectorAll('#hud-buttons button').forEach(b => b.addEventListener('click', () => {
   const a = b.dataset.action;
   if (a === 'codex') { openPanel(ui.codex); renderCodex(); }
+  if (a === 'kairos') openKairos('agora');
   if (a === 'map') openMap();
   if (a === 'pause') openPanel(ui.pause);
 }));
 ui.pause.querySelectorAll('button[data-action]').forEach(b => b.addEventListener('click', () => {
   const a = b.dataset.action;
   if (a === 'resume') { closePanels(); input.lock(); }
-  if (a === 'hub') { closePanels(); if (current?.id !== 'terra') loadRegion('terra'); }
+  if (a === 'hub') { closePanels(); if (current?.id === 'jundiai') state.complete('jun_sinal'); if (current?.id !== 'terra') loadRegion('terra'); }
   if (a === 'quality') { quality = LEVELS[(LEVELS.indexOf(quality) + 1) % LEVELS.length]; store.set('testemunha-quality', quality); applyQuality(); bloom.strength = current?.bloom ?? QUALITY[quality].bloom; bloom.enabled = bloom.strength > 0; toast('Qualidade ' + QUALITY[quality].label.toLowerCase() + '. Capim e multidão mudam na próxima vez que você entrar.'); }
   if (a === 'audio') { $('#audio-label').textContent = audio.toggle() ? 'Ligado' : 'Desligado'; }
   if (a === 'title') { closePanels(); showTitle(); }
@@ -392,7 +420,7 @@ function startGame() {
   input.enabled = true;
   input.lock();
 }
-$('#btn-new').addEventListener('click', () => { if (ctx.sandbox) { ctx.sandbox.destroy(); ctx.sandbox = null; } state.reset(); current = null; startGame(); loadRegion('terra'); });
+$('#btn-new').addEventListener('click', () => { if (ctx.sandbox) { ctx.sandbox.destroy(); ctx.sandbox = null; } state.reset(); current = null; startGame(); loadRegion(new URLSearchParams(location.search).get('prologo') === '0' ? 'terra' : 'jundiai'); });
 $('#btn-continue').addEventListener('click', () => { if (ctx.sandbox) { ctx.sandbox.destroy(); ctx.sandbox = null; } state.load(); current = null; startGame(); loadRegion(state.data.region); });
 input.onUnlock = () => { if (!paused && !dialogue.active && !loading) openPanel(ui.pause); };
 $('#btn-chapters').addEventListener('click', () => {
@@ -418,9 +446,9 @@ function showEnding() {
   const v = state.data.virtues;
   const top = Object.entries(v).sort((a, b) => b[1] - a[1])[0][0];
   const words = {
-    fe: 'Sua jornada foi marcada pela fé: a certeza do que se espera (Hb 11:1).',
-    esperanca: 'Sua jornada foi marcada pela esperança: uma esperança viva (1Pe 1:3).',
-    amor: 'Sua jornada foi marcada pelo amor — o maior dos três (1Co 13:13).',
+    fe: 'André aprendeu a discernir: a fé é a certeza do que se espera (Hb 11:1).',
+    esperanca: 'André aprendeu coragem, que nasce de uma esperança viva (1Pe 1:3).',
+    amor: 'André aprendeu empatia: o maior destes é o amor (1Co 13:13).',
   };
   setTimeout(async () => {
     await fadeTo(true, true, 2500);
@@ -430,8 +458,8 @@ function showEnding() {
     ui.card.style.color = '#3a2a10';
     ui.card.style.textShadow = 'none';
     ui.card.querySelector('.act').textContent = 'Fim';
-    ui.card.querySelector('.title').textContent = 'Testemunha';
-    ui.card.querySelector('.ref').textContent = `${words[top]}  Fé ${v.fe} · Esperança ${v.esperanca} · Amor ${v.amor} · Cartas ${state.data.letters.length}/${Object.keys(LETTERS).length} · Códice ${state.data.codex.length}/${Object.keys(CODEX).length}`;
+    ui.card.querySelector('.title').textContent = 'KAIROS';
+    ui.card.querySelector('.ref').textContent = `${words[top]}  Discernimento ${v.fe} · Coragem ${v.esperanca} · Empatia ${v.amor} · Cartas ${state.data.letters.length}/${Object.keys(LETTERS).length} · Códice ${state.data.codex.length}/${Object.keys(CODEX).length}`;
     await sleep(9000);
     ui.card.classList.add('hidden');
     ui.card.removeAttribute('style');
@@ -475,6 +503,8 @@ function tick(fixed) {
     if (!dialogue.active) {
       if (input.hit('j')) { openPanel(ui.codex); renderCodex(); }
       else if (input.hit('m')) openMap();
+      else if (input.hit('k')) openKairos('agora');
+      else if (input.hit('b')) openKairos('exegeta');
       else if (input.hit('escape') || input.hit('p')) openPanel(ui.pause);
     }
     if (!loading) {
@@ -519,8 +549,8 @@ function tick(fixed) {
 // Escape também fecha painéis quando o input do jogo está desabilitado
 addEventListener('keydown', e => {
   const k = e.key.toLowerCase();
-  const open = [ui.codex, ui.map, ui.pause].some(p => !p.classList.contains('hidden'));
-  if (open && (k === 'escape' || (k === 'j' && !ui.codex.classList.contains('hidden')) || (k === 'm' && !ui.map.classList.contains('hidden')))) {
+  const open = [ui.codex, ui.map, ui.pause, ui.kairos].some(p => !p.classList.contains('hidden'));
+  if (open && (k === 'escape' || (k === 'j' && !ui.codex.classList.contains('hidden')) || (k === 'm' && !ui.map.classList.contains('hidden')) || ((k === 'k' || k === 'b') && !ui.kairos.classList.contains('hidden')))) {
     e.stopPropagation();
     setTimeout(closePanels, 0);
   }

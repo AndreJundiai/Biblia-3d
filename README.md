@@ -1,7 +1,7 @@
-# Testemunha — Novo Testamento 3D (de Mateus a Apocalipse)
+# KAIROS — O Viajante do Tempo
 
 Jogo 3D que roda direto no navegador (WebGL / Three.js) e é publicado no **GitHub Pages**.
-Você é uma testemunha anônima do século I d.C. e caminha pelos acontecimentos do Novo Testamento:
+André, programador de Jundiaí em 2027, acorda perto de Belém nos dias de Herodes e atravessa os acontecimentos do Novo Testamento:
 dos Evangelhos, passando por Atos e pelas Epístolas, até as visões do Apocalipse.
 
 ▶ **Jogar:** `https://andrejundiai.github.io/Biblia-3d/` (depois de ativar o Pages; veja abaixo)
@@ -35,7 +35,10 @@ Belém, Jericó, Sicar, Nazaré, Cafarnaum, Cesareia, o Mar da Galileia e o Mar 
 | III | A porta aberta no céu | Ap 4–8 | Mar de vidro, trono, 24 anciãos, os **sete selos** (cavaleiros, terremoto, silêncio) |
 | III | A Nova Jerusalém | Ap 21–22 | Muros de jaspe, 12 portas de pérola, rio da vida, árvore da vida |
 
-Sistemas: virtudes de 1Co 13:13 (fé, esperança, amor) ganhas por escolhas nos diálogos,
+A viagem no tempo é ficção. Cada capítulo separa o que está na Bíblia, a reconstrução provável, a interpretação e a ficção (`js/data/estudo.js`),
+e o celular KAIROS (`K`) mostra quais dos 15 capítulos planejados já existem. `B` abre o Modo Exegeta.
+
+Sistemas: discernimento, coragem e empatia, conforme as escolhas nos diálogos,
 códice com mais de 50 entradas (lugares, pessoas, eventos, cultura, epístolas),
 mapa do Mediterrâneo para revisitar regiões, salvamento automático (localStorage),
 áudio procedural (lira, drone modal, shofar, vento, ondas, multidão) e controles touch.
@@ -75,8 +78,8 @@ Atalhos de teste: `?regiao=efeso` abre direto numa região; `?todos` libera todo
 node tests/fisica.mjs                       # física dos carros
 python3 blender/scripts/validate_assets.py  # modelos
 python3 -m http.server 8123 &               # os de baixo precisam do servidor e do Playwright
-node tests/moradores.js; node tests/carros.js; node tests/regras.js; node tests/celular.js; node tests/gravacao.js
-node tests/historia.js - damasco; node tests/historia.js damasco roma; node tests/historia.js roma
+node tests/moradores.js; node tests/carros.js; node tests/regras.js; node tests/celular.js; node tests/gravacao.js; node tests/kairos.js
+node tests/historia.js - jerusalem; node tests/historia.js jerusalem damasco; node tests/historia.js damasco roma; node tests/historia.js roma
 ```
 
 ## Arquitetura
@@ -97,5 +100,7 @@ js/
   characters/  pessoas do Blender com esqueleto (People), figura leve de longe e animais, animados no vertex shader
   sandbox/     mundo aberto: geografia, cidades, trabalhos, suspeita, HUD (valores em config.js)
   regions/     um módulo por região (build + objetivos + roteiro)
-  ui/          mapa
+  ui/          mapa, celular KAIROS e Modo Exegeta
 ```
+
+`?prologo=0` no endereço começa direto no mundo aberto (usado pelos testes).

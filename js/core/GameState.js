@@ -9,6 +9,7 @@ const DEFAULT_STATE = () => ({
   letters: [],            // epístolas coletadas
   delivered: [],          // epístolas entregues
   virtues: { fe: 0, esperanca: 0, amor: 0 },
+  decisions: [],          // tudo o que André decidiu, em ordem
   choices: {},            // escolhas morais registradas
   playTime: 0,
 });

@@ -139,14 +139,14 @@ export default {
       enabled: () => !state.isDone('rom_paulo'),
       action: async () => {
         await ctx.say([
-          { s: 'Paulo', t: 'Graça e paz! Então foi você quem salvou as cópias em Éfeso? Os irmãos de lá escreveram contando.', r: 'At 28:30', codex: 'roma' },
-          { s: 'Paulo', t: 'Estou preso por causa da esperança de Israel. Mas a palavra de Deus não está algemada.', r: 'At 28:20 · 2Tm 2:9' },
-          { s: 'Paulo', t: 'Timóteo está terminando as cartas que ditei: aos Efésios, aos Filipenses, aos Colossenses — e um bilhete ao meu amigo Filemom, sobre Onésimo.', r: 'Ef 6:20 · Fp 1:13 · Cl 4:18 · Fm 10' },
-          { s: 'Paulo', t: 'Repare no soldado ao meu lado: capacete, couraça, escudo, cinto, espada. Revistam-se de toda a armadura de Deus.', r: 'Ef 6:13-17' },
-          { s: 'Paulo', t: 'Leve-as à igreja que se reúne na casa de Priscila e Áquila. Viajantes também trouxeram cartas de Tiago, de Pedro e de outros — procure pela cidade.', r: 'Rm 16:3-5' },
+          { s: 'Paulo', t: 'Graça e paz! Então foi você quem salvou as cópias em Éfeso? Os irmãos de lá escreveram contando.', f: 1, r: 'At 28:30', codex: 'roma' },
+          { s: 'Paulo', t: 'Estou preso por causa da esperança de Israel. Mas a palavra de Deus não está algemada.', f: 1, r: 'At 28:20 · 2Tm 2:9' },
+          { s: 'Paulo', t: 'Timóteo está terminando as cartas que ditei: aos Efésios, aos Filipenses, aos Colossenses — e um bilhete ao meu amigo Filemom, sobre Onésimo.', f: 1, r: 'Ef 6:20 · Fp 1:13 · Cl 4:18 · Fm 10' },
+          { s: 'Paulo', t: 'Repare no soldado ao meu lado: capacete, couraça, escudo, cinto, espada. Revistam-se de toda a armadura de Deus.', f: 1, r: 'Ef 6:13-17' },
+          { s: 'Paulo', t: 'Leve-as à igreja que se reúne na casa de Priscila e Áquila. Viajantes também trouxeram cartas de Tiago, de Pedro e de outros — procure pela cidade.', f: 1, r: 'Rm 16:3-5' },
           { s: 'Você', t: '…', choices: [
-            { t: '"Você não tem medo do que César fará?"', v: { esperanca: 1 }, then: [{ s: 'Paulo', t: 'Para mim, o viver é Cristo e o morrer é lucro. Aprendi a estar contente em toda situação.', r: 'Fp 1:21 · 4:11' }] },
-            { t: '"O que posso fazer por você?"', v: { amor: 1 }, then: [{ s: 'Paulo', t: 'Traga minha capa e os pergaminhos, quando puder. E não se envergonhe das minhas cadeias.', r: '2Tm 4:13 · 1:8' }] },
+            { t: '"Você não tem medo do que César fará?"', v: { esperanca: 1 }, then: [{ s: 'Paulo', t: 'Para mim, o viver é Cristo e o morrer é lucro. Aprendi a estar contente em toda situação.', f: 1, r: 'Fp 1:21 · 4:11' }] },
+            { t: '"O que posso fazer por você?"', v: { amor: 1 }, then: [{ s: 'Paulo', t: 'Traga minha capa e os pergaminhos, quando puder. E não se envergonhe das minhas cadeias.', f: 1, r: '2Tm 4:13 · 1:8' }] },
           ] },
         ]);
         PRISON_LETTERS.forEach(id => { state.addLetter(id); state.unlockCodex(id); });

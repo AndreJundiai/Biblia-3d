@@ -150,6 +150,7 @@ export class World {
     if (it.marker) {
       const m = new THREE.Mesh(new THREE.OctahedronGeometry(0.22), new THREE.MeshBasicMaterial({ color: 0xffd27a, transparent: true, opacity: 0.9, fog: false }));
       m.position.copy(it.pos).add(new THREE.Vector3(0, it.markerHeight ?? 2.6, 0));
+      m.scale.setScalar(it.markerScale ?? 1);
       it.mesh = m;
       this.add(m);
     }
