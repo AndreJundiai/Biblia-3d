@@ -14,7 +14,7 @@ const { chromium } = require('playwright');
   if (!startAt) await page.click('#btn-new');
   await page.waitForTimeout(4000); await page.evaluate(()=>__game.turbo(3));
   // começando no meio, os capítulos anteriores contam como feitos
-  if (startAt) await page.evaluate(id => { const C = [['belem', 'belem_pastores', 'belem_gruta'], ['galileia', 'gal_pedro', 'gal_sermao', 'gal_tempestade'], ['jerusalem', 'jer_entrada', 'jer_templo', 'jer_golgota', 'jer_tumulo'], ['damasco', 'dam_luz', 'dam_ananias'], ['efeso', 'efe_priscila', 'efe_tumulto'], ['roma', 'rom_paulo', 'rom_entrega'], ['patmos', 'pat_joao', 'pat_visao'], ['visao', 'vis_trono', 'vis_selos']]; for (const c of C) { if (c[0] === id) break; c.slice(1).forEach(k => __game.state.complete(k)); } }, startAt);
+  if (startAt) await page.evaluate(async id => { const { STORY } = await import('./js/sandbox/content.js'), C = { belem: ['belem_pastores'], galileia: ['gal_pedro', 'gal_sermao'], jerusalem: ['jer_entrada'], golgota: ['jer_golgota'], damasco: ['dam_luz'], efeso: ['efe_priscila'], roma: ['rom_paulo'], patmos: ['pat_joao'], visao: ['vis_trono'] }; for (const c of STORY) { if (c.id === id) break; for (const k of [...C[c.id] ?? [], c.done]) __game.state.complete(k); } }, startAt);
   let lastRegion = '';
   const t0 = Date.now();
   while (Date.now() - t0 < (+process.env.LIMITE || 85000)) {
@@ -48,6 +48,8 @@ const { chromium } = require('playwright');
       return null;
     });
     if (special && !st.its.length) { await page.waitForTimeout(400); continue; }
+    const guia = st.its.find(i => i.endsWith('_guia'));
+    if (guia) { await page.evaluate(id => { const g = window.__game, it = g.world.interactables.find(i => i.id === id); g.player.pos.set(it.pos.x + 1, it.pos.y, it.pos.z + 1); }, guia); await page.waitForTimeout(300); continue; }
     if (st.its.length) {
       const id = st.its.find(i => !i.startsWith('desembarcar')) && !st.boat ? st.its[0] : st.its[0];
       await page.evaluate(id => {

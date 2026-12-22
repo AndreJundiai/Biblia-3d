@@ -36,7 +36,7 @@ export default {
   spawn: { x: 150, z: -10, heading: -Math.PI / 2 },
 
   build(ctx) {
-    const { world, state, env, player } = ctx;
+    const { world, state, env, player } = ctx, depois = () => state.data.region === 'golgota';   // a mesma cidade serve à entrada e à cruz
     world.setTerrain(height);
     world.add(buildTerrain({ size: 400, segments: 220, height, color: palettes.judean }));
     const base = CITY_Y + 2;
@@ -99,7 +99,7 @@ export default {
     world.add(road);
 
     const crowd = new Crowd(world, { count: 220, area: { x: 115, z: GATE.z, w: 60, d: 18 }, seed: 21, palms: true, guards: 0 });
-    let entryDone = state.isDone('jer_entrada');
+    let entryDone = depois() || state.isDone('jer_entrada');
     if (!entryDone) {
       crowd.gather(new THREE.Vector3(118, 0, GATE.z), { minR: 4, maxR: 14, fraction: 1, arc: Math.PI * 2 });
     } else {
@@ -123,7 +123,7 @@ export default {
 
     world.interact({
       id: 'hosana', pos: [GATE.x + 22, null, GATE.z], radius: 6, label: 'Juntar-se à multidão na porta',
-      enabled: () => !state.isDone('jer_entrada'),
+      enabled: () => !depois() && !state.isDone('jer_entrada'),
       action: async () => {
         ctx.audio.setMood({ crowd: 1 });
         await ctx.say([
@@ -151,7 +151,7 @@ export default {
     for (let i = 0; i < 6; i++) npc(world, TEMPLE.x - 30 + i * 4, TEMPLE.z + 58, { seed: 300 + i, y: temple.top }, Math.PI);
     world.interact({
       id: 'templo', pos: priestPos, radius: 5, label: 'Conversar no Átrio das Mulheres',
-      enabled: () => state.isDone('jer_entrada') && !state.isDone('jer_templo'),
+      enabled: () => !depois() && state.isDone('jer_entrada') && !state.isDone('jer_templo'),
       action: async () => {
         await ctx.say([
           { s: 'Levita', t: 'Quarenta e seis anos já se passaram desde que Herodes começou esta reconstrução, e ainda não terminou.', f: 1, r: 'Jo 2:20', codex: 'jerusalem' },
@@ -163,7 +163,7 @@ export default {
           ] },
           { s: 'Levita', t: 'Dizem que o Sinédrio quer prendê-lo antes da festa. Que o Eterno tenha misericórdia.', f: 1, r: 'Mc 14:1-2' },
         ]);
-        ctx.complete('jer_templo');
+        ctx.complete('jer_templo'); if (!depois()) { state.unlockRegion('paixao'); ctx.travel('paixao'); }
       },
     });
 
@@ -183,7 +183,7 @@ export default {
     });
     world.interact({
       id: 'golgota', pos: [GOLGOTHA.x + 4, null, GOLGOTHA.z + 7], radius: 5, label: 'Permanecer ao pé da cruz',
-      enabled: () => state.isDone('jer_templo') && !state.isDone('jer_golgota'),
+      enabled: () => depois() && !state.isDone('jer_golgota'),
       action: async () => {
         ctx.audio.setMood({ density: 0.12, crowd: 0.05, scale: 'phrygian', root: 123.47 });
         await ctx.say([
@@ -225,7 +225,7 @@ export default {
     });
     world.interact({
       id: 'tumulo', pos: [TOMB.x + 1.5, null, TOMB.z + 6], radius: 4.5, label: 'Olhar dentro do túmulo',
-      enabled: () => state.isDone('jer_golgota') && !state.isDone('jer_tumulo'),
+      enabled: () => depois() && state.isDone('jer_golgota') && !state.isDone('jer_tumulo'),
       action: async () => {
         ctx.audio.chord([0, 4, 7, 11, 14, 19], 0.25);
         await ctx.say([
@@ -236,19 +236,16 @@ export default {
             { t: 'Correr para contar aos outros.', v: { esperanca: 2 } },
             { t: 'Ajoelhar-se no jardim.', v: { fe: 2 } },
           ] },
-          { s: 'Narrador', t: 'Fim do Ato I. Cinquenta dias depois, em Pentecostes, o Espírito desce sobre os discípulos em Jerusalém, e a mensagem começa a se espalhar.', r: 'At 2:1-4' },
-          { s: 'Narrador', t: 'Entre os perseguidores está um jovem fariseu de Tarso chamado Saulo…', r: 'At 8:1-3' },
         ]);
         ctx.complete('jer_tumulo');
-        state.unlockRegion('damasco');
-        ctx.travel('damasco');
+        state.unlockRegion('ascensao');
+        ctx.travel('ascensao');
       },
     });
   },
 
   objective(state) {
-    if (!state.isDone('jer_entrada')) return 'Desça o Monte das Oliveiras com a multidão até a Porta';
-    if (!state.isDone('jer_templo')) return 'Suba ao Templo pela escadaria sul e entre no átrio interno';
+    if (state.data.region !== 'golgota') return !state.isDone('jer_entrada') ? 'Desça o Monte das Oliveiras com a multidão até a Porta' : 'Suba ao Templo pela escadaria sul e entre no átrio interno';
     if (!state.isDone('jer_golgota')) return 'Vá ao Gólgota, fora dos muros a oeste';
     if (!state.isDone('jer_tumulo')) return 'Vá ao túmulo no jardim, ao sul do Gólgota';
     return 'Siga para Damasco';

@@ -1,6 +1,7 @@
 // Códice enciclopédico. As citações bíblicas são paráfrases livres (não uma tradução protegida),
 // sempre acompanhadas da referência para consulta na sua Bíblia.
 import { PARABLES } from '../sandbox/content.js';
+import { ESTUDO } from './estudo.js';
 
 export const CODEX = {
   intro: { cat: 'Sobre', title: 'O Viajante do Tempo', text: 'A viagem de André é ficção; a Bíblia não ensina viagem no tempo. André não muda a história: caminha por ela. De Belém a Patmos, cada encontro está ancorado em um livro e capítulo do Novo Testamento. As falas são paráfrases — abra sua Bíblia na referência indicada para ler o texto completo.' },
@@ -86,3 +87,6 @@ export const LETTERS = {
   ep_joao: 'Cartas de João',
   ep_judas: 'Carta de Judas',
 };
+
+// Capítulos sem verbete próprio usam o contexto histórico do Modo Exegeta
+for (const [k, e] of Object.entries(ESTUDO)) if (k !== 'visao' && k !== 'novajerusalem') CODEX[k] ??= { cat: 'Eventos', title: e.titulo, ref: e.ref, text: e.historico };

@@ -3,10 +3,11 @@
 const LON0 = 8, LON1 = 39, LAT0 = 29, LAT1 = 46;
 
 export const GEO = {
+  jordao: [35.55, 31.84], antioquia: [36.16, 36.2], filipos: [24.28, 41.01], atenas: [23.72, 37.98], corinto: [22.88, 37.9], naufragio: [14.4, 35.95],
   belem: [35.2, 31.7], galileia: [35.57, 32.88], jerusalem: [35.23, 31.78], damasco: [36.3, 33.51],
   efeso: [27.34, 37.94], roma: [12.48, 41.9], patmos: [26.55, 37.31], visao: [25.6, 36.4], novajerusalem: [33.6, 30.6],
 };
-const LABEL_OFFSET = { jerusalem: [-70, 4], belem: [-46, 18], galileia: [10, -6], visao: [-60, 16], novajerusalem: [-110, 18] };
+const LABEL_OFFSET = { corinto: [-62, 16], jordao: [10, 14], jerusalem: [-70, 4], belem: [-46, 18], galileia: [10, -6], visao: [-60, 16], novajerusalem: [-110, 18] };
 
 const LAND = [
   // Itália

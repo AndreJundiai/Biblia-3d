@@ -42,7 +42,10 @@ mantém a mesma divisão de módulos, para que o design e os dados possam ser le
 
 ## Como adicionar uma região
 
-Crie `js/regions/minha-regiao.js` exportando:
+Para um capítulo em forma de missões, use `cena({...})` de `js/regions/cenas.js` (exemplos em `js/regions/capitulos/`): cenário em `montar`, pessoas em `gente`
+e uma lista de `passos` dos tipos conversar, `visitar`, `escoltar` e `seguir`. Depois acrescente o capítulo em `STORY` (`content.js`), em `REGIONS` (`main.js`) e o estudo em `estudo2.js`.
+
+Para uma região livre, crie `js/regions/minha-regiao.js` exportando:
 
 ```js
 export default {

@@ -196,10 +196,9 @@ export default {
         ctx.complete('gal_tempestade');
         await ctx.say([
           { s: 'Narrador', t: 'Eles se perguntavam uns aos outros: "Quem é este, que até o vento e o mar lhe obedecem?"', r: 'Mc 4:41' },
-          { s: 'Narrador', t: 'Meses depois, a caminho da Páscoa, todos sobem para Jerusalém…', r: 'Lc 9:51' },
         ]);
-        state.unlockRegion('jerusalem');
-        ctx.travel('jerusalem');
+        state.unlockRegion('cafarnaum');
+        ctx.travel('cafarnaum');
       },
     });
 

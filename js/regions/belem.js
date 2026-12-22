@@ -134,10 +134,9 @@ export default {
           { s: 'Narrador', t: 'Belém era pequena entre as cidades de Judá — e ainda assim dela sairia o que governaria o povo.', r: 'Mq 5:2 · Mt 2:6', codex: 'belem' },
         ]);
         ctx.complete('belem_gruta');
-        state.unlockRegion('galileia');
+        state.unlockRegion('herodes');
         await wait(600);
-        await ctx.say([{ s: 'Narrador', t: 'Cerca de trinta anos depois, às margens do Mar da Galileia…', r: 'Lc 3:23' }]);
-        ctx.travel('galileia');
+        ctx.travel('herodes');
       },
     });
   },

@@ -169,9 +169,8 @@ export default {
         crowd.wander();
         for (let i = 0; i < crowd.count; i++) if (crowd.kind[i]) crowd.setKind(i, 0);
         ctx.audio.setMood({ crowd: 0.5, scale: 'dorian' });
-        await ctx.say([{ s: 'Narrador', t: 'Depois de uma tempestade e de um naufrágio em Malta, Paulo chega a Roma pela Via Ápia…', r: 'At 27–28' }]);
-        state.unlockRegion('roma');
-        ctx.travel('roma');
+        state.unlockRegion('naufragio');
+        ctx.travel('naufragio');
       },
     });
   },

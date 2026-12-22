@@ -23,20 +23,25 @@ Belém, Jericó, Sicar, Nazaré, Cafarnaum, Cesareia, o Mar da Galileia e o Mar 
 
 ## Capítulos
 
-| Ato | Região | Base bíblica | Mecânicas |
+| Cap. | Onde | Base bíblica | O que se faz |
 |---|---|---|---|
-| I — Evangelhos | Belém de Judá (noite) | Mt 2 · Lc 2 | Pastores, a estrela, a gruta |
-| I | Cafarnaum e Mar da Galileia | Mt 4–8 · Mc 4 · Lc 5 | Vila de basalto, multidão reunida no Sermão do Monte, barco com ondas de Gerstner e tempestade |
-| I | Jerusalém | Mt 21–28 · Jo 12–20 | Entrada com ramos, Templo de Herodes, trevas no Gólgota, túmulo vazio |
-| II — Atos | Estrada para Damasco | At 9 | Via romana, luz do céu, Ananias na rua Direita |
-| II | Éfeso | At 19 | **Furtividade** no tumulto dos ourives, recolher manuscritos |
-| II | Roma | At 28 · Romanos a Judas | Paulo preso, cartas da prisão, entrega das 14 epístolas à igreja |
-| III — Apocalipse | Ilha de Patmos | Ap 1 | A gruta, a voz como trombeta |
-| III | A porta aberta no céu | Ap 4–8 | Mar de vidro, trono, 24 anciãos, os **sete selos** (cavaleiros, terremoto, silêncio) |
-| III | A Nova Jerusalém | Ap 21–22 | Muros de jaspe, 12 portas de pérola, rio da vida, árvore da vida |
+| 0 | Jundiaí, 2027 | ficção | O apartamento, o computador, o sinal |
+| 1 | Belém · A fuga na noite | Mt 1–2 · Lc 2 | Pastores e gruta; magos; **escolta** de famílias entre patrulhas |
+| 2 | A voz no deserto | Mt 3–4 · Lc 3–4 | João no Jordão, batismo, tentação lida do texto |
+| 3–4 | Mar da Galileia · Cafarnaum | Mt 4–9 · Mc 2–4 | Barco e tempestade, Sermão, paralítico, Mateus, dilemas dos vizinhos |
+| 5 | Cinco pães · Lázaro | Jo 6; 11 | Repartir pão, recolher os doze cestos; estar com Marta e Maria |
+| 6 | Jericó · A entrada em Jerusalém | Lc 10; 15; 18–19 · Mt 21 | Bartimeu, parábolas, Zaqueu, ramos e Templo |
+| 7 | A noite da entrega | Mt 26–27 · Jo 13–19 | Ceia vista da porta, Getsêmani, **furtividade** até o pátio, Pedro, Pilatos |
+| 8–9 | A cruz · O túmulo · Até o fim dos tempos | Mt 27–28 · Jo 19–21 · At 1 | Gólgota, manhã do terceiro dia, Tomé, comissão, ascensão |
+| 10 | O nascimento da Igreja | At 2; 6–7 | Pentecostes, pão às viúvas, Estêvão |
+| 11 | O caminho de Damasco | At 9 | Via romana, luz do céu, Ananias |
+| 12 | Antioquia · Filipos · Atenas · Corinto · Éfeso · Naufrágio · Roma | At 11–28 | Coleta, prisão e terremoto, Areópago, oficina de tendas, tumulto, convés na tempestade, entrega das cópias |
+| 13 | As cartas | Romanos a Judas | 21 comunidades, 21 cartas: ouvir o problema e achar a resposta; autoria e data |
+| 14 | Patmos · As sete igrejas | Ap 1–3 | A gruta, os sete candelabros |
+| 15 | A visão · Trombetas e juízo · A Nova Jerusalém | Ap 4–22 | Trono, selos, trombetas, taças, Babilônia, posições sobre os mil anos, a cidade santa |
 
-A viagem no tempo é ficção. Cada capítulo separa o que está na Bíblia, a reconstrução provável, a interpretação e a ficção (`js/data/estudo.js`),
-e o celular KAIROS (`K`) mostra quais dos 15 capítulos planejados já existem. `B` abre o Modo Exegeta.
+A viagem no tempo é ficção. Cada capítulo separa o que está na Bíblia, a reconstrução provável, a interpretação e a ficção (`js/data/estudo.js` e `estudo2.js`),
+e o celular KAIROS (`K`) mostra o andamento dos 15 capítulos. `B` abre o Modo Exegeta.
 
 Sistemas: discernimento, coragem e empatia, conforme as escolhas nos diálogos,
 códice com mais de 50 entradas (lugares, pessoas, eventos, cultura, epístolas),
@@ -79,7 +84,8 @@ node tests/fisica.mjs                       # física dos carros
 python3 blender/scripts/validate_assets.py  # modelos
 python3 -m http.server 8123 &               # os de baixo precisam do servidor e do Playwright
 node tests/moradores.js; node tests/carros.js; node tests/regras.js; node tests/celular.js; node tests/gravacao.js; node tests/kairos.js
-node tests/historia.js - jerusalem; node tests/historia.js jerusalem damasco; node tests/historia.js damasco roma; node tests/historia.js roma
+node tests/capitulos.js; node tests/patrulha.js   # pontos alcançáveis a pé, patrulhas, gravações antigas
+node tests/historia.js - herodes; node tests/historia.js herodes jordao   # ... trecho a trecho até: node tests/historia.js trombetas
 ```
 
 ## Arquitetura

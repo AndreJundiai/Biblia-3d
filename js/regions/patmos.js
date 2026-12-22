@@ -101,8 +101,8 @@ export default {
           { s: 'Narrador', t: 'Depois disso olhei, e diante de mim estava uma porta aberta no céu.', r: 'Ap 4:1' },
         ]);
         ctx.complete('pat_visao');
-        state.unlockRegion('visao');
-        ctx.travel('visao', { white: true });
+        state.unlockRegion('igrejas');
+        ctx.travel('igrejas', { white: true });
       },
     });
   },

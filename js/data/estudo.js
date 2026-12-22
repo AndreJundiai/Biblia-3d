@@ -1,24 +1,27 @@
 // KAIROS: campanha, Modo Exegeta, linha do tempo e comparação dos Evangelhos.
 // Regras deste arquivo: nada de evidência inventada; o que é tradição ou hipótese vem dito como tal; datas são aproximadas.
 
-// Os 15 capítulos planejados. `regiao` só existe nos que já podem ser jogados (inteiros ou em parte).
+import { STORY } from '../sandbox/content.js';
+import { NOVOS } from './estudo2.js';
+
+// Os 15 capítulos da campanha
 export const CAMPANHA = [
   { n: 0, t: 'Prólogo — Jundiaí, 2027', ref: 'Ficção', regiao: 'jundiai', estado: 'pronto' },
-  { n: 1, t: 'O Rei que nasceu', ref: 'Mt 1–2 · Lc 1–2', regiao: 'belem', estado: 'parte', falta: 'magos, perseguição de Herodes' },
-  { n: 2, t: 'A voz no deserto', ref: 'Mt 3–4 · Lc 3–4', estado: 'falta' },
-  { n: 3, t: 'O chamado dos discípulos', ref: 'Mt 4:18-22 · Lc 5:1-11', regiao: 'galileia', estado: 'parte', falta: 'Mateus, o publicano' },
-  { n: 4, t: 'O Sermão do Monte', ref: 'Mt 5–7', regiao: 'galileia', estado: 'parte', falta: 'dilemas entre moradores' },
-  { n: 5, t: 'Sinais e milagres', ref: 'Mc 4–6 · Jo 6; 11', regiao: 'galileia', estado: 'parte', falta: 'pães, curas, Lázaro (há só a tempestade)' },
-  { n: 6, t: 'O caminho para Jerusalém', ref: 'Lc 9:51–19:44', regiao: 'jerusalem', estado: 'parte', falta: 'encontro de Jesus com Zaqueu (há só a entrada em Jerusalém)' },
-  { n: 7, t: 'A última semana', ref: 'Mt 21–27', regiao: 'jerusalem', estado: 'parte', falta: 'ceia, prisão, Pilatos' },
-  { n: 8, t: 'O dia em que o céu escureceu', ref: 'Mt 27 · Mc 15 · Lc 23 · Jo 19', regiao: 'jerusalem', estado: 'pronto' },
-  { n: 9, t: 'O túmulo vazio', ref: 'Mt 28 · Lc 24 · Jo 20–21 · At 1', regiao: 'jerusalem', estado: 'parte', falta: 'Grande Comissão, ascensão' },
-  { n: 10, t: 'O nascimento da Igreja', ref: 'At 1–7', estado: 'falta' },
+  { n: 1, t: 'O Rei que nasceu', ref: 'Mt 1–2 · Lc 1–2', regiao: 'belem', estado: 'pronto' },
+  { n: 2, t: 'A voz no deserto', ref: 'Mt 3–4 · Lc 3–4', regiao: 'jordao', estado: 'pronto' },
+  { n: 3, t: 'O chamado dos discípulos', ref: 'Mt 4:18-22; 9:9-13', regiao: 'galileia', estado: 'pronto' },
+  { n: 4, t: 'O Sermão do Monte', ref: 'Mt 5–7', regiao: 'galileia', estado: 'pronto' },
+  { n: 5, t: 'Sinais e milagres', ref: 'Mc 2–6 · Jo 6; 11', regiao: 'paes', estado: 'pronto' },
+  { n: 6, t: 'O caminho para Jerusalém', ref: 'Lc 9:51–19:44', regiao: 'jerico', estado: 'pronto' },
+  { n: 7, t: 'A última semana', ref: 'Mt 21–27', regiao: 'paixao', estado: 'pronto' },
+  { n: 8, t: 'O dia em que o céu escureceu', ref: 'Mt 27 · Mc 15 · Lc 23 · Jo 19', regiao: 'golgota', estado: 'pronto' },
+  { n: 9, t: 'O túmulo vazio', ref: 'Mt 28 · Lc 24 · Jo 20–21 · At 1', regiao: 'ascensao', estado: 'pronto' },
+  { n: 10, t: 'O nascimento da Igreja', ref: 'At 1–7', regiao: 'pentecostes', estado: 'pronto' },
   { n: 11, t: 'O perseguidor', ref: 'At 8–9', regiao: 'damasco', estado: 'pronto' },
-  { n: 12, t: 'Até os confins da terra', ref: 'At 13–28', regiao: 'efeso', estado: 'parte', falta: 'Antioquia, Filipos, Atenas, Corinto, naufrágio' },
-  { n: 13, t: 'As cartas que mudaram o mundo', ref: 'Romanos a Judas', regiao: 'roma', estado: 'parte', falta: 'uma missão para cada carta' },
-  { n: 14, t: 'A ilha de Patmos', ref: 'Ap 1–3', regiao: 'patmos', estado: 'parte', falta: 'as sete igrejas' },
-  { n: 15, t: 'O Apocalipse', ref: 'Ap 4–22', regiao: 'visao', estado: 'parte', falta: 'trombetas, taças, Babilônia, juízo final' },
+  { n: 12, t: 'Até os confins da terra', ref: 'At 11–28', regiao: 'antioquia', estado: 'pronto' },
+  { n: 13, t: 'As cartas que mudaram o mundo', ref: 'Romanos a Judas', regiao: 'cartas', estado: 'pronto' },
+  { n: 14, t: 'A ilha de Patmos', ref: 'Ap 1–3', regiao: 'patmos', estado: 'pronto' },
+  { n: 15, t: 'O Apocalipse', ref: 'Ap 4–22', regiao: 'visao', estado: 'pronto' },
 ];
 
 const VISOES = {
@@ -30,7 +33,7 @@ const VISOES = {
 };
 
 // biblico / historico / teologico / ficcao: as quatro camadas exigidas em toda missão
-export const ESTUDO = {
+const BASE = {
   belem: {
     titulo: 'O Rei que nasceu', ref: 'Mateus 1–2 · Lucas 1–2',
     historico: 'Judeia sob Herodes, o Grande, rei cliente de Roma. Ele morreu, na datação mais aceita, em 4 a.C.; por isso o nascimento de Jesus costuma ser posto entre 6 e 4 a.C.',
@@ -64,7 +67,7 @@ export const ESTUDO = {
     diferencas: 'O jogo junta em poucas horas acontecimentos que os Evangelhos separam. As falas de Jesus são paráfrases curtas do texto citado. O pescador André, irmão de Pedro, não é o nosso André.',
   },
   jerusalem: {
-    titulo: 'A última semana', ref: 'Mateus 21–28 · Marcos 11–16 · Lucas 19–24 · João 12–20',
+    titulo: 'A entrada em Jerusalém', ref: 'Mateus 21–28 · Marcos 11–16 · Lucas 19–24 · João 12–20',
     historico: 'Páscoa, por volta de 30 ou 33 d.C. (as duas datas têm defensores). Pilatos governava a Judeia de 26 a 36 d.C.; Caifás era o sumo sacerdote.',
     imediato: 'A entrada, o confronto no Templo e as controvérsias levam à prisão. A morte acontece na preparação da festa e o túmulo é achado vazio no primeiro dia da semana.',
     palavras: [['ὡσαννά', 'hōsanná', 'do hebraico hoshia-na, "salva, por favor" (Sl 118:25).'], ['τετέλεσται', 'tetélestai', 'está consumado: algo completado, com efeito que permanece (Jo 19:30).'], ['ἠγέρθη', 'ēgérthē', 'foi ressuscitado, ressuscitou (Mt 28:6; Lc 24:6).']],
@@ -73,11 +76,11 @@ export const ESTUDO = {
     aplicacao: 'A salvação não é conquistada por quem assiste nem por quem luta: é recebida pela fé, de graça.',
     arqueologia: 'Uma inscrição achada em Cesareia em 1961 cita Pôncio Pilatos, prefeito da Judeia. Um calcanhar com prego, de Giv’at ha-Mivtar, confirma a crucificação na região. Há placas do Templo proibindo a entrada de estrangeiros. O ossuário atribuído à família de Caifás é aceito por muitos e discutido por alguns.',
     certeza: ['Alta', 'para a crucificação sob Pilatos, aceita também por historiadores não cristãos. O local do Gólgota é tradição antiga, bem defendida para o Santo Sepulcro, sem prova final. A ressurreição é afirmada pela fé e pelas testemunhas; o método histórico pode examinar os relatos, não repetir o fato.'],
-    biblico: 'Ramos, Templo, trevas, palavras da cruz, véu rasgado, sepultamento e túmulo vazio.',
+    biblico: 'Os ramos, o jumentinho, o Templo e a oferta da viúva.',
     historicoProvavel: 'O desenho da cidade, as multidões da festa e a presença romana.',
-    teologico: 'Expiação substitutiva e ressurreição corporal, conforme a confissão reformada.',
+    teologico: 'Jesus é o Rei prometido, que vem humilde.',
     ficcao: 'Onde André estava, com quem conversou e o que sentiu. Ele não pode impedir nada.',
-    diferencas: 'O jogo ainda não mostra a ceia, a prisão e o julgamento. A ordem de alguns dias foi condensada. A viúva pobre aparece no Templo junto de outras cenas que o texto separa.',
+    diferencas: 'A ceia, a prisão, a cruz e o túmulo vazio vêm nos capítulos seguintes. A ordem de alguns dias foi condensada. A viúva pobre aparece no Templo junto de outras cenas que o texto separa.',
   },
   damasco: {
     titulo: 'O perseguidor', ref: 'Atos 9 (também 22 e 26) · Gálatas 1',
@@ -158,7 +161,7 @@ export const ESTUDO = {
     historicoProvavel: 'O livro em rolo, selado como documento legal.',
     teologico: 'A soberania de Deus e a vitória de Cristo.',
     ficcao: 'Tudo o que se vê é representação artística, e a presença de André.',
-    diferencas: 'As imagens foram simplificadas. O jogo ainda não mostra trombetas, taças nem a queda da Babilônia.',
+    diferencas: 'As imagens foram simplificadas. Trombetas, taças e a queda da Babilônia vêm no capítulo seguinte.',
     visoes: VISOES,
   },
   novajerusalem: {
@@ -180,10 +183,13 @@ export const ESTUDO = {
   },
 };
 
+NOVOS.igrejas.visoes = NOVOS.trombetas.visoes = VISOES;
+export const ESTUDO = Object.fromEntries(STORY.map(q => [q.id, NOVOS[q.id] ?? BASE[q.id]]));
+
 export const TEMPO = [
   ['c. 37–4 a.C.', 'Reinado de Herodes, o Grande', null], ['c. 6–4 a.C.', 'Nascimento de Jesus', 'belem'], ['26–36 d.C.', 'Pilatos governa a Judeia', null],
-  ['c. 28–30', 'Ministério na Galileia', 'galileia'], ['c. 30 ou 33', 'Crucificação e ressurreição', 'jerusalem'], ['c. 33–36', 'Saulo no caminho de Damasco', 'damasco'],
-  ['49', 'Cláudio expulsa judeus de Roma (data provável)', null], ['c. 52–55', 'Paulo em Éfeso', 'efeso'], ['c. 60–62', 'Paulo preso em Roma', 'roma'], ['70', 'Destruição do Templo', null],
+  ['c. 28–29', 'João Batista no Jordão', 'jordao'], ['c. 28–30', 'Ministério na Galileia', 'galileia'], ['c. 30 ou 33', 'Crucificação e ressurreição', 'golgota'], ['50 dias depois', 'Pentecostes', 'pentecostes'], ['c. 33–36', 'Saulo no caminho de Damasco', 'damasco'],
+  ['c. 43–49', 'Antioquia envia Barnabé e Saulo', 'antioquia'], ['49', 'Cláudio expulsa judeus de Roma (data provável)', null], ['51–52', 'Gálio governa a Acaia (inscrição de Delfos)', 'corinto'], ['c. 52–55', 'Paulo em Éfeso', 'efeso'], ['c. 59–60', 'Naufrágio em Malta', 'naufragio'], ['c. 60–62', 'Paulo preso em Roma', 'roma'], ['70', 'Destruição do Templo', null],
   ['c. 95', 'João em Patmos (data mais aceita)', 'patmos'], ['?', 'A volta de Cristo: "ninguém sabe o dia nem a hora" (Mt 24:36)', null], ['2027', 'Jundiaí. O ponto de partida de André (ficção)', 'jundiai'],
 ];
 

@@ -5,7 +5,7 @@ import { TUNE } from './config.js';
 import { TOWNS, ROADS, TRACK, roadAt, roadDist, placeName, jordanX, terraHeight } from './geography.js';
 import { townInfo, Jars, GrassField, vines, lampPosts, setGlow } from './towns.js';
 import { profile, speak } from './people.js';
-import { STORY, PARABLES, BARKS, TRY } from './content.js';
+import { STORY, nextStory, PARABLES, BARKS, TRY } from './content.js';
 import { HUD } from './HUD.js';
 import { Crowd, STATE } from '../crowd/Crowd.js';
 import { Nav } from '../crowd/Nav.js';
@@ -328,7 +328,7 @@ export class Sandbox {
     // Capítulos
     const next = this.story(); if (next) { this.storyBeam = this.ctx.beam(next.id === 'belem' ? 0xffd34d : 0x7fe3ff, { radius: 1.3, height: 46, opacity: 0.32 }); this.storyBeam.position.set(next.x, this.world.heightAt(next.x, next.z), next.z); this.poi({ id: 'historia', icon: next.id === 'belem' ? 'historia' : 'kairos', x: next.x, z: next.z, radius: 4.5, label: `História: ${next.title}`, always: false, enabled: () => !this.stars, action: () => { this.persist(); this.ctx.enterChapter(next.id); } }); }
   }
-  story() { return STORY.find(s => !this.state.isDone(s.done)); }
+  story() { return nextStory(this.state); }
   tried(id) { if (this.save.tried[id]) return; this.save.tried[id] = 1; const n = Object.keys(this.save.tried).length; this.hud?.say('Diário', `${TRY.find(t => t[0] === id)[1]}: feito! (${n}/${TRY.length})`, 4200); this.ctx.audio.chord([0, 4, 7], 0.15); }
   async sleep() {
     if (this.save.money < TUNE.prices.hospedaria) return this.say('Hospedeiro', 'São dois denários. Volte quando tiver.');

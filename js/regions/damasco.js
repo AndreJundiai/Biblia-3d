@@ -128,11 +128,11 @@ export default {
           { s: 'Ananias', t: 'Eu respondi: "Senhor, tenho ouvido falar do mal que esse homem fez aos teus santos!" Mas o Senhor disse: "Vá, pois ele é instrumento que escolhi."', f: 1, r: 'At 9:13-15' },
           { s: 'Ananias', t: 'Irmão Saulo, o Senhor Jesus me enviou para que você volte a ver.', r: 'At 9:17' },
           { s: 'Narrador', t: 'Imediatamente caiu dos olhos de Saulo algo como escamas, e ele voltou a ver. Foi batizado, e logo começou a anunciar nas sinagogas que Jesus é o Filho de Deus.', r: 'At 9:18-20', codex: 'paulo' },
-          { s: 'Ananias', t: 'Anos se passarão. Ele viajará por todo o mar — Antioquia, Galácia, Macedônia, Acaia — e escreverá cartas às igrejas. Uma delas está em Éfeso.', f: 1, r: 'At 13–19' },
+          { s: 'Ananias', t: 'Anos se passarão. Ele viajará por todo o mar — Antioquia, Galácia, Macedônia, Acaia — e escreverá cartas às igrejas.', f: 1, r: 'At 13–19' },
         ]);
         ctx.complete('dam_ananias');
-        state.unlockRegion('efeso');
-        ctx.travel('efeso');
+        state.unlockRegion('antioquia');
+        ctx.travel('antioquia');
       },
     });
   },

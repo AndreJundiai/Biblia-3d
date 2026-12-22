@@ -189,7 +189,7 @@ export default {
         { s: 'Narrador', t: 'Fim do Ato II. Décadas depois, sob o imperador Domiciano, o último apóstolo está exilado numa ilha do Egeu…', r: 'Ap 1:9' },
       ]);
       state.unlockRegion('patmos');
-      ctx.travel('patmos');
+      ctx.travel('cartas');
     }
   },
 

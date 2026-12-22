@@ -231,13 +231,11 @@ export default {
         // Sete trombetas
         for (let k = 0; k < 7; k++) { ctx.audio.shofar(); await wait(700); }
         await ctx.say([
-          { s: 'Narrador', t: 'As trombetas soaram, uma após a outra. Então ouvi grandes vozes no céu: "O reino do mundo se tornou de nosso Senhor e do seu Cristo, e ele reinará para todo o sempre."', r: 'Ap 11:15' },
-          { s: 'Narrador', t: 'Vi o dragão lançado fora, a Babilônia cair, e o Cavaleiro do cavalo branco chamado Fiel e Verdadeiro.', r: 'Ap 12:9 · 18:2 · 19:11' },
-          { s: 'Narrador', t: 'Então vi um novo céu e uma nova terra, pois o primeiro céu e a primeira terra tinham passado, e o mar já não existia.', r: 'Ap 21:1' },
+          { s: 'Narrador', t: 'E os sete anjos que tinham as sete trombetas prepararam-se para tocá-las.', r: 'Ap 8:6' },
         ]);
         ctx.complete('vis_selos');
-        state.unlockRegion('novajerusalem');
-        ctx.travel('novajerusalem', { white: true });
+        state.unlockRegion('trombetas');
+        ctx.travel('trombetas', { white: true });
         return;
       }
       await ctx.say([{ s: s.name, t: s.text, r: s.ref, codex: i === 0 ? 'selos' : undefined }]);

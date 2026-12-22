@@ -1,7 +1,7 @@
 // O celular KAIROS e o Modo Exegeta. Só mostra e registra: nada aqui muda os acontecimentos.
 import { CAMPANHA, ESTUDO, TEMPO, EVANGELHOS } from '../data/estudo.js';
 import { CODEX, LETTERS } from '../data/codex.js';
-import { STORY, PARABLES } from '../sandbox/content.js';
+import { STORY, nextStory, PARABLES } from '../sandbox/content.js';
 
 const el = (tag, text, cls) => { const e = document.createElement(tag); if (text !== undefined) e.textContent = text; if (cls) e.className = cls; return e; };
 const norm = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
@@ -17,14 +17,14 @@ export class Kairos {
   }
   // Capítulo que faz sentido estudar agora: o que se está jogando, ou o último concluído, ou o próximo
   current(region) { if (ESTUDO[region]) return region; const done = STORY.filter(s => this.state.isDone(s.done)); return (done.at(-1) ?? STORY[0]).id; }
-  year() { const n = STORY.find(s => !this.state.isDone(s.done)); return this.region === 'jundiai' ? '2027' : n?.ano ?? 'fora do tempo'; }
+  year() { const n = nextStory(this.state); return this.region === 'jundiai' ? '2027' : n?.ano ?? 'fora do tempo'; }
   show(tab = this.tab, study) {
     this.tab = tab; if (study) this.study = study; for (const b of this.nav.children) b.classList.toggle('on', b.dataset.tab === tab);
     this.root.querySelector('.k-date').textContent = this.year(); this.body.replaceChildren(); this[tab](this.body); this.body.scrollTop = 0;
   }
   para(b, t, x) { if (!x) return; const p = el('p'); p.append(el('b', t + ' '), x); b.append(p); }
   agora(b) {
-    const n = STORY.find(s => !this.state.isDone(s.done)); b.append(el('h3', n ? n.title : 'A jornada chegou ao fim'));
+    const n = nextStory(this.state); b.append(el('h3', n ? n.title : 'A jornada chegou ao fim'));
     if (n) { b.append(el('p', n.porque.at(-1)), el('p', `${n.hint} · ${n.ano}`, 'muted')); }
     b.append(el('p', 'Sem rede. Sem sinal. O aplicativo KAIROS não pode ser fechado nem desinstalado.', 'muted'), el('h4', 'Anomalia temporal'));
     const d = CAMPANHA.filter(c => c.regiao).length, f = STORY.filter(s => this.state.isDone(s.done)).length, bar = el('div', undefined, 'k-bar'), i = el('i'); i.style.width = f / STORY.length * 100 + '%'; bar.append(i); b.append(bar, el('p', `${f} de ${STORY.length} pontos atravessados. A volta para 2027 só aparece no fim da linha.`, 'muted'), el('h4', 'Campanha'));

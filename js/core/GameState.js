@@ -29,6 +29,7 @@ export class GameState {
       const raw = localStorage.getItem(SAVE_KEY);
       if (!raw) return false;
       this.data = Object.assign(DEFAULT_STATE(), JSON.parse(raw));
+      if (this.data.region === 'jerusalem' && this.data.completed.jer_templo) this.data.region = 'golgota'; // a cruz virou capítulo próprio
       if (!this.data.unlockedRegions.includes('terra')) this.data.unlockedRegions.unshift('terra'); // saves antigos
       this.emit('change');
       return true;

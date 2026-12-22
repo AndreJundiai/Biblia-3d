@@ -22,7 +22,7 @@ import { models } from './world/Models.js';
 import { cast, AMOUNT } from './characters/People.js';
 import { emitter, lightBeam } from './vfx/Particles.js';
 import { CODEX, LETTERS } from './data/codex.js';
-import { drawMap, mapHitTest } from './ui/MapView.js';
+import { drawMap, mapHitTest, GEO } from './ui/MapView.js';
 
 import terra from './regions/terra.js';
 import { LEGEND, drawIcon } from './sandbox/HUD.js';
@@ -30,20 +30,23 @@ import { TRY } from './sandbox/content.js';
 import { HALF, SIZE } from './sandbox/geography.js';
 import jundiai from './regions/jundiai.js';
 import { Kairos } from './ui/Kairos.js';
-import { STORY } from './sandbox/content.js';
+import { STORY, nextStory } from './sandbox/content.js';
 import belem from './regions/belem.js';
 import galileia from './regions/galileia.js';
 import jerusalem from './regions/jerusalem.js';
 import damasco from './regions/damasco.js';
 import efeso from './regions/efeso.js';
 import roma from './regions/roma.js';
+import { herodes, jordao, cafarnaum, paes, betania, jerico, paixao, golgota, ascensao } from './regions/capitulos/evangelhos.js';
+import { pentecostes, antioquia, filipos, atenas, corinto, naufragio, cartas } from './regions/capitulos/atos.js';
+import { igrejas, trombetas } from './regions/capitulos/apocalipse.js';
 import patmos from './regions/patmos.js';
 import visao from './regions/visao.js';
 import novajerusalem from './regions/novajerusalem.js';
 
-export const REGIONS = [terra, jundiai, belem, galileia, jerusalem, damasco, efeso, roma, patmos, visao, novajerusalem];
+export const REGIONS = [terra, jundiai, belem, herodes, jordao, galileia, cafarnaum, paes, betania, jerico, jerusalem, paixao, golgota, ascensao, pentecostes, damasco, antioquia, filipos, atenas, corinto, efeso, naufragio, roma, cartas, patmos, igrejas, visao, trombetas, novajerusalem];
 // Capítulos encadeados não voltam ao mundo aberto entre si
-const CHAIN = ['visao', 'novajerusalem'];
+const CHAIN = ['herodes', 'golgota', 'atenas', 'corinto', 'igrejas', 'visao', 'trombetas', 'novajerusalem'];
 const REGION_BY_ID = Object.fromEntries(REGIONS.map(r => [r.id, r]));
 
 // ------------------------------------------------------------------ Renderer
@@ -242,7 +245,7 @@ async function loadRegion(id, { white = false } = {}) {
   ui.prompt.classList.add('hidden');
   await fadeTo(true, white, white ? 1600 : 900);
   if (ctx.sandbox) { ctx.sandbox.destroy(); ctx.sandbox = null; }
-  player.boat = null; player.dismount(); player.firstPerson = !!r.firstPerson; kairos.region = r.id;
+  ctx.cena = null; player.boat = null; player.dismount(); player.firstPerson = !!r.firstPerson; kairos.region = r.id;
   $('#loading-tip').textContent = r.id === 'terra' ? 'Preparando a terra…' : '';
   if (r.id === 'terra' && !models.ready) await Promise.race([models.load().catch(() => {}), sleep(12000)]);   // sem os modelos, valem as casas simples
   await sleep(30);
@@ -278,7 +281,7 @@ async function loadRegion(id, { white = false } = {}) {
   loading = false;
   fadeTo(false, white, white ? 2000 : 1200);
   if (r.id !== 'terra' || !from) showCard(r);
-  if (r.id === 'terra') arrive(from);
+  if (r.id === 'terra' || CHAIN.includes(r.id)) arrive(from);
 }
 // Fim de capítulo: antes de partir, o KAIROS separa Bíblia, reconstrução, interpretação e ficção. Devolve false se o jogador foi para outro lugar.
 async function registro() {
@@ -288,13 +291,13 @@ async function registro() {
 }
 // Chegada ao mundo aberto: por que André segue viagem
 async function arrive(from) {
-  const c = state.data.choices, fim = STORY.find(s => s.id === from), next = STORY.find(s => !state.isDone(s.done)); busyCount++;
+  const c = state.data.choices, fim = STORY.find(s => s.id === from), next = nextStory(state); busyCount++;
   try {
     if (from === 'jundiai' && !c.despertar) {
       state.setChoice('despertar', 1); await sleep(1300);
       await ctx.say([{ s: 'André', t: 'Terra. Estou deitado numa estrada de terra. Cadê o apartamento?' }, { s: 'Pastor de passagem', t: 'Achei que estivesse morto! E que roupas são essas? Ninguém vai deixar você entrar em Belém assim. Tome: túnica, sandálias e cajado. Eram do meu irmão.' }, { s: 'André', t: 'Entendi cada palavra, e não era português. O celular liga, mas sem sinal. Há um aplicativo que eu nunca instalei: KAIROS.', codex: 'kairos' }, { s: 'KAIROS', t: 'Você testemunha. Você não altera. Abra o aparelho com K. Para estudar um acontecimento, use B.' }]);
     }
-    if (next && !c['pq_' + next.id] && ctx.sandbox && (from === 'jundiai' || (fim && state.isDone(fim.done)))) { state.setChoice('pq_' + next.id, 1); await sleep(250); await ctx.say(next.porque.map(t => ({ s: 'André', t }))); ctx.banner(next.title, next.hint); }
+    if (next && !c['pq_' + next.id] && (ctx.sandbox || current?.id === next.id) && (from === 'jundiai' || (fim && state.isDone(fim.done)))) { state.setChoice('pq_' + next.id, 1); await sleep(250); await ctx.say(next.porque.map(t => ({ s: 'André', t }))); if (ctx.sandbox) ctx.banner(next.title, next.hint); }
   } finally { busyCount--; }
 }
 
@@ -359,7 +362,7 @@ function paintMap() {
   if (hub) {
     ctx.sandbox.hud.bigMap(mapCanvas);
     for (const [k, n] of LEGEND) { const s = document.createElement('span'), c = document.createElement('canvas'); c.width = c.height = 44; drawIcon(c.getContext('2d'), k, 22, 22, 14); s.append(c, n); lg.append(s); }
-  } else { mapCanvas.width = 900; mapCanvas.height = 520; drawMap(mapCanvas, REGIONS.filter(r => r.id !== 'terra' && r.id !== 'jundiai'), state, current); }
+  } else { mapCanvas.width = 900; mapCanvas.height = 520; drawMap(mapCanvas, REGIONS.filter(r => GEO[r.id]), state, current); }
 }
 $('#map-mode').addEventListener('click', () => { mapMode = mapMode === 'terra' ? 'mundo' : 'terra'; paintMap(); });
 function renderDiary() {
@@ -375,7 +378,7 @@ mapCanvas.addEventListener('click', e => {
     ctx.sandbox.waypoint = w && Math.hypot(w.x - x, w.z - z) < 30 ? null : { x, z };
     return paintMap();
   }
-  const id = mapHitTest(REGIONS.filter(q => q.id !== 'terra' && q.id !== 'jundiai'), state, (e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height);
+  const id = mapHitTest(REGIONS.filter(q => GEO[q.id]), state, (e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height);
   if (id && id !== current?.id) { closePanels(); loadRegion(id); }
 });
 

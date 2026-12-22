@@ -9,6 +9,6 @@ const { chromium } = require('playwright');
   await p.waitForFunction('!__game.ctx.busy() && __game.state.data.region && document.getElementById("title-screen").classList.contains("hidden")', null, { timeout: 40000 });
   const a = await p.evaluate(() => ({ r: __game.state.data.region, v: __game.state.data.virtues.fe, c: __game.state.isDone('belem_gruta') })); ok(a.v === 2 && a.c, 'progresso antigo mantido', JSON.stringify(a));
   await p.evaluate(() => __game.start('terra')); await p.waitForFunction('__game.ctx.sandbox && !__game.ctx.busy()', null, { timeout: 40000 });
-  const o = await p.evaluate(() => document.getElementById('objective').textContent); ok(/chamado/.test(o), 'a história continua de onde parou', o);
+  const o = await p.evaluate(() => document.getElementById('objective').textContent); ok(/fuga na noite/.test(o), 'a história continua de onde parou', o);
   await b.close(); process.exitCode = bad ? 1 : 0;
 })();
