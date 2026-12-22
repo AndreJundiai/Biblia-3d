@@ -35,6 +35,7 @@ export class World {
     this.water = null;
     this.bounds = 190;
     this.crowds = [];
+    this.movers = [];   // círculos que andam (carros, animais atrelados): {x, z, r, owner, v, h}
     this._grassHook = false;
   }
 
@@ -110,7 +111,11 @@ export class World {
   addRamp(x, z, w, d, y0, y1, dir) { this.ramps.push({ x, z, hw: w / 2, hd: d / 2, y0, y1, dir }); }
 
   // Empurra um círculo (x,z,r) para fora dos colisores. Retorna a posição corrigida.
-  resolve(x, z, r) {
+  resolve(x, z, r, me = null) {
+    for (const b of this.movers) {
+      if (b.owner === me) continue; const dx = x - b.x, dz = z - b.z, min = r + b.r; if (dx > min || dx < -min || dz > min || dz < -min) continue;
+      const d = Math.hypot(dx, dz); if (d < min && d > 1e-4) { x = b.x + dx / d * min; z = b.z + dz / d * min; }
+    }
     const cell = this.cellAt(x, z);
     if (cell) for (const b of cell) {
       if (b.off) continue;

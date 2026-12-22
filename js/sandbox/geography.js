@@ -3,7 +3,7 @@
 // posições relativas preservadas (mar a oeste, lago ao norte, Jordão, mar Morto, serra central).
 import * as THREE from 'three';
 import { fbm, smoothstep, lerp, clamp } from '../core/Noise.js';
-import { textures } from '../world/Materials.js';
+import { textures, pbr } from '../world/Materials.js';
 
 export const SIZE = 1600, HALF = SIZE / 2, CELL = 4, N = SIZE / CELL;
 
@@ -175,7 +175,7 @@ export function buildTerrainMesh(world) {
   maskTex.flipY = false; maskTex.anisotropy = 8;
   const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.96, map: textures().ground });
   mat.onBeforeCompile = sh => {
-    sh.uniforms.uMask = { value: maskTex };
+    sh.uniforms.uMask = { value: maskTex }; 
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vW;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvW = position;');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vW; uniform sampler2D uMask;')
       .replace('#include <color_fragment>', `#include <color_fragment>
@@ -190,6 +190,7 @@ export function buildTerrainMesh(world) {
         diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(.3,.2,.1), vec3(.5,.38,.13), fur), mk.b * .85);
         diffuseColor.rgb = mix(diffuseColor.rgb, dust * 1.08, smoothstep(.2, .75, edge) * .9);`);
   };
+  pbr(mat, 'chao', { normal: 0.5 });
   mat.map.repeat.set(1, 1);
   const c = new THREE.Color();
   for (let cz = 0; cz < CH; cz++) for (let cx = 0; cx < CH; cx++) {
@@ -198,7 +199,7 @@ export function buildTerrainMesh(world) {
       const gi = cx * q + i, gj = cz * q + j, k = j * n + i, x = gi * CELL - HALF, z = gj * CELL - HALF;
       const at = (a, b) => H[clamp(b, 0, N) * (N + 1) + clamp(a, 0, N)];
       const h = at(gi, gj), sx = (at(gi - 1, gj) - at(gi + 1, gj)) / (2 * CELL), sz = (at(gi, gj - 1) - at(gi, gj + 1)) / (2 * CELL), l = Math.hypot(sx, 1, sz);
-      pos.set([x, h, z], k * 3); nor.set([sx / l, 1 / l, sz / l], k * 3); uv.set([x / 6, z / 6], k * 2);
+      pos.set([x, h, z], k * 3); nor.set([sx / l, 1 / l, sz / l], k * 3); uv.set([x * 0.23, z * 0.23], k * 2);
       groundColor(x, z, h, Math.hypot(sx, sz), c); col.set([c.r, c.g, c.b], k * 3);
       if (i < q && j < q) idx.push(k, k + n, k + 1, k + n, k + n + 1, k + 1);
     }

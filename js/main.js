@@ -14,6 +14,7 @@ import { Player } from './player/Player.js';
 import { Dialogue } from './dialogue/Dialogue.js';
 import { AudioEngine } from './audio/AudioEngine.js';
 import { humanTime } from './characters/Humanoid.js';
+import { models } from './world/Models.js';
 import { cast, AMOUNT } from './characters/People.js';
 import { emitter, lightBeam } from './vfx/Particles.js';
 import { CODEX, LETTERS } from './data/codex.js';
@@ -223,6 +224,7 @@ async function loadRegion(id, { white = false } = {}) {
   if (ctx.sandbox) { ctx.sandbox.destroy(); ctx.sandbox = null; }
   player.boat = null; player.dismount();
   $('#loading-tip').textContent = r.id === 'terra' ? 'Preparando a terra…' : '';
+  if (r.id === 'terra' && !models.ready) await Promise.race([models.load().catch(() => {}), sleep(12000)]);   // sem os modelos, valem as casas simples
   await sleep(30);
   cast.reset();
   world.clear();

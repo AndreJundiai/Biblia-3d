@@ -44,5 +44,5 @@ export const TRY = [
   ['montar', 'Monte no seu jumento (F)'], ['pular', 'Pule de cima de uma montaria em galope'], ['entrega', 'Leve uma carga no prazo'],
   ['ovelha', 'Traga as ovelhas perdidas de volta'], ['pesca', 'Encha a rede em Cafarnaum'], ['vinha', 'Trabalhe um dia na vinha'], ['corrida', 'Ganhe a coroa em Cesareia'],
   ['salteadores', 'Limpe a estrada de Jericó'], ['samaritano', 'Socorra o homem ferido'], ['fuga', 'Despiste os soldados'], ['restituir', 'Acerte as contas com Zaqueu'],
-  ['cavalo', 'Tenha o seu próprio cavalo'], ['jordao', 'Atravesse o Jordão'], ['parabolas', 'Ache as 12 parábolas'],
+  ['carro', 'Conduza o seu próprio carro (compre ou alugue)'], ['conserto', 'Conserte um carro quebrado'], ['cavalo', 'Tenha o seu próprio cavalo'], ['jordao', 'Atravesse o Jordão'], ['parabolas', 'Ache as 12 parábolas'],
 ];

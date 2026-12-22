@@ -26,6 +26,8 @@ export class Player {
     this.boat = null;
     this.boatSpeed = 0;
     this.mount = null;
+    this.cart = null;         // carro que o jogador conduz
+    this.inside = false;      // câmera nos olhos do condutor (V)
     this.frozen = false;
     this.phase = 0;
     this.amp = 0;
@@ -55,7 +57,7 @@ export class Player {
   spawn(world, x, z, heading = 0) {
     this.world = world;
     this.boat = null;
-    this.mount = null;
+    this.mount = null; this.leaveCart(false);
     this.stun = 0; this.fall = 0; this.vy = 0; this.air = false; this.strikeT = 0;
     this.vel.set(0, 0, 0); this.knock.set(0, 0, 0);
     this.pos.set(x, world.heightAt(x, z), z);
@@ -70,7 +72,7 @@ export class Player {
   snapCamera() { this.updateCamera(1, true); }
 
   enterBoat(boatObj) {
-    this.dismount();
+    if (this.cart) this.leaveCart(false); else this.dismount();
     this.boat = boatObj;
     this.boatSpeed = 0;
     this.pos.copy(boatObj.position);
@@ -109,7 +111,41 @@ export class Player {
     this.vel.set(0, 0, 0); this.air = false; this.vy = 0;
   }
 
+  drive(cart) {
+    this.board('mount', 0.85); this.cart = cart; cart.held = true;
+    this.heading = cart.heading; this.dist = Math.max(this.dist, 9); this.vel.set(0, 0, 0); this.air = false; this.vy = 0; this.strikeT = 0;
+  }
+  leaveCart(anim = true) {
+    const c = this.cart; if (!c) return;
+    const fast = Math.abs(c.speed) > 4, s = Math.sin(c.heading), k = Math.cos(c.heading); if (anim && !fast) this.board('dismount', 0.7);
+    this.cart = null; c.held = false; c.body.throttle = 0; this.headScale(1); this.dist = 6; if (!this.world) return;
+    const seat = c.seat().clone(); this.pos.set(seat.x, this.world.heightAt(seat.x, seat.z), seat.z);
+    for (const q of [1, -1]) for (const e of [1.75, 2.3]) {   // desce pelo lado livre
+      const x = seat.x + k * q * e, z = seat.z - s * q * e, [rx, rz] = this.world.resolve(x, z, RADIUS);
+      if (Math.hypot(rx - x, rz - z) < 0.15 && !this.world.groundAt(x, z).deep && Math.abs(this.world.heightAt(x, z) - c.pos.y) < 1.6) { this.pos.set(x, this.world.heightAt(x, z), z); return; }
+    }
+  }
+  headScale(k) { this.actor?.bones.Head.scale.setScalar(k); }
+
+  // Carro: W anda, S freia e recua, A/D viram, Espaço trava as rodas, Shift apressa os animais
+  updateCart(dt) {
+    const inp = this.input, c = this.cart, b = c.body, mv = this.frozen || this.boardT > 0.2 ? { x: 0, y: 0 } : inp.moveVector(), k = this.ctl ||= {};
+    k.turn = -mv.x; k.throttle = mv.y > 0.08 ? mv.y : 0; k.brake = 0; k.whip = inp.running() ? 1 : 0;
+    if (mv.y < -0.08) { if (b.v > 0.4) k.brake = Math.min(1, -mv.y * 0.75); else k.throttle = mv.y; }
+    if (!this.frozen && inp.down(' ')) { k.brake = 1; k.throttle = Math.max(0, k.throttle) * 0.2; } if (this.frozen) k.brake = 1;
+    c.update(dt, k, true);
+    if (b.hit > 1.2) { this.shake = Math.max(this.shake, Math.min(0.5, b.hit * 0.06)); this.onCrash?.(b.hit, c); }
+    this.pos.copy(c.pos); this.heading = b.heading; this.vel.set(Math.sin(b.heading) * b.v, 0, Math.cos(b.heading) * b.v);
+    this.moving = Math.abs(b.v) > 0.3; this.speedNow = Math.abs(b.v); this.crouching = false;
+    const a = c.animals[0], n = Math.floor(a.phase / Math.PI); if (n !== this.hoofN && this.moving) { this.hoofN = n; this.onHoof?.(b.v > 6); this.onWheel?.(Math.abs(b.v), b.slip); }
+    if (inp.hit('v')) { this.inside = !this.inside; if (this.inside) { this.yaw = b.heading + Math.PI; this.pitch = 0.08; } }
+    // câmera acompanha o carro; olhar em volta com o mouse suspende por um instante
+    const dh = wrap(b.heading - (this.cartH ?? b.heading)); this.cartH = b.heading;
+    if (this.inside) this.yaw += dh; else if (this.lookIdle > 0.9 && b.v > 0.8) this.yaw += wrap(b.heading + Math.PI - this.yaw) * Math.min(1, dt * (1.3 + Math.min(1.6, b.v * 0.18)));
+  }
+
   dismount() {
+    if (this.cart) return this.leaveCart();
     const a = this.mount;
     if (!a) return;
     const fast = a.speed > 5;
@@ -126,7 +162,7 @@ export class Player {
   }
 
   attack() {
-    if (this.strikeT > 0 || this.stun > 0 || this.boat || this.mount || this.frozen) return false;
+    if (this.strikeT > 0 || this.stun > 0 || this.boat || this.mount || this.cart || this.frozen) return false;
     this.strikeT = STRIKE; this.struck = false;
     this.actor?.play(this.speedNow > 1.2 ? 'strike_alto' : 'strike', { upper: this.speedNow > 1.2 });
     return true;
@@ -136,7 +172,7 @@ export class Player {
   hurt(dir, force = 3) {
     this.knock.set(Math.sin(dir) * force, 0, Math.cos(dir) * force);
     this.shake = Math.max(this.shake, 0.35);
-    if (force > 5) { this.dismount(); this.stun = 1.6; } else if (!this.mount && this.strikeT <= 0) this.actor?.play('hit', { upper: this.speedNow > 1.2 });
+    if (force > 5) { this.dismount(); this.stun = 1.6; } else if (!this.mount && !this.cart && this.strikeT <= 0) this.actor?.play('hit', { upper: this.speedNow > 1.2 });
   }
 
   update(dt, t) {
@@ -150,6 +186,7 @@ export class Player {
     this.stun = Math.max(0, this.stun - dt);
 
     if (this.boat) this.updateBoat(dt, t);
+    else if (this.cart) this.updateCart(dt);
     else if (this.mount) this.updateRide(dt);
     else if (!this.frozen) this.updateWalk(dt);
     else { this.vel.set(0, 0, 0); this.moving = false; }
@@ -248,27 +285,33 @@ export class Player {
   // Veste o modelo completo assim que ele carrega
   dress() {
     if (this.actor || !cast.ready) return;
-    this.actor = cast.make('jovem', { robe: 0xc9b48a, hood: 0x3d5488, hand: HAND.STAFF, tone: 1 });
+    this.actor = cast.make('jovem', { robe: 0xc9b48a, hood: 0x48587a, hand: HAND.STAFF, tone: 1 });
     this.actor.fresh = true; this.model.add(this.actor.root); this.anim.set.mesh.visible = false;
   }
   pose3d(dt) {
     const a = this.actor, m = this.model, s = this.st ||= { size: 1 };
-    const seated = !!this.mount;
+    const cart = this.cart, seated = !!this.mount || !!cart;
     s.v = seated || this.boat || this.frozen ? 0 : this.moving ? this.speedNow : 0;
-    s.dir = 1; s.pose = this.boat ? (this.pose ?? POSE.NORMAL) : seated ? POSE.RIDE : this.strikeT > 0 ? POSE.NORMAL : this.pose ?? POSE.NORMAL;
+    s.dir = 1; s.pose = this.boat ? (this.pose ?? POSE.NORMAL) : cart ? cart.pose() : seated ? POSE.RIDE : this.strikeT > 0 ? POSE.NORMAL : this.pose ?? POSE.NORMAL;
     s.air = this.air && !seated && !this.boat && this.boardT <= 0 && this.pos.y - this.world.heightAt(this.pos.x, this.pos.z) > 0.12; s.vy = this.vy; s.crouch = !!this.crouching && !seated; s.down = this.stun > 0.4 && !seated;
-    s.gallop = seated ? clamp((this.mount.speed - this.mount.spec.trot) / (this.mount.spec.trot * 0.5), 0, 1) : 0; s.beat = seated ? this.mount.phase : null;
+    s.gallop = this.mount ? clamp((this.mount.speed - this.mount.spec.trot) / (this.mount.spec.trot * 0.5), 0, 1) : 0; s.beat = this.mount ? this.mount.phase : null;
     const dh = wrap(this.heading - (this.h0 ?? this.heading)); this.h0 = this.heading; s.turn = dt > 0 ? dh / dt : 0;
     a.lookAt = this.lookTarget ?? null; a.setLod(0);
     m.updateMatrixWorld(true);
     a.update(dt, s);
     const flat = !seated && !this.boat && !s.air && !s.down && this.boardT <= 0;
-    a.late(dt, { near: true, ground: flat ? this.ground ||= (x, z) => this.world.heightAt(x, z) : null, swing: this.strikeT > 0 });
+    a.late(dt, { near: true, ground: flat ? this.ground ||= (x, z) => this.world.heightAt(x, z) : null, swing: this.strikeT > 0, reins: cart && this.boardT <= 0 ? cart.hands() : null });
+    if (this.actor.staff) this.actor.staff.visible = !cart;
+    this.headScale(cart && this.inside ? 0.001 : 1);
   }
 
   animate(dt) {
     this.dress();
     const m = this.model, h = this.anim, a = this.mount;
+    if (this.cart) {
+      m.scale.setScalar(1); this.cart.sit(m, this.actor?.hip ?? 0.93); h.pose = this.cart.pose(); h.amp = 0; h.k = 0;
+      if (this.actor) { this.settle(dt); this.pose3d(dt); } return;
+    }
     if (a) {
       const bob = Math.abs(Math.sin(a.phase)) * 0.05 * Math.min(1, a.speed / 1.6);
       m.position.copy(a.pos); m.position.y += a.spec.seat - 0.84 + bob;
@@ -327,15 +370,20 @@ export class Player {
   }
 
   updateCamera(dt, snap = false) {
+    if (this.cart && this.inside && this.boardT <= 0) {
+      const c = this.cart, b = c.body, e = c.seat(this._t), h = b.heading; e.y += c.standing ? 1.62 : 0.80; e.x += Math.sin(h) * 0.10; e.z += Math.cos(h) * 0.10;
+      this.camera.position.copy(e); this.pitch = clamp(this.pitch, -0.7, 0.9); const p = this.pitch + b.pitch * -0.6;
+      this.camera.lookAt(e.x - Math.sin(this.yaw) * Math.cos(p), e.y - Math.sin(p), e.z - Math.cos(this.yaw) * Math.cos(p)); this.camTarget.set(this.pos.x, this.pos.y + 1.6, this.pos.z); this.camD = 3; return;
+    }
     const look = this.camTarget, w = this.world, want = this._t, dir = this._d;
-    const eye = this.boat ? 2 : this.mount ? this.mount.spec.seat + 0.85 : this.crouching ? 1.25 : 1.6;
+    const eye = this.boat ? 2 : this.cart ? 1.9 : this.mount ? this.mount.spec.seat + 0.85 : this.crouching ? 1.25 : 1.6;
     want.set(this.pos.x, this.pos.y + eye, this.pos.z);
     // Personagem levemente à esquerda do centro, para enxergar o caminho
     if (!this.boat) { want.x += Math.cos(this.yaw) * 0.35; want.z -= Math.sin(this.yaw) * 0.35; }
     if (snap) look.copy(want); else look.lerp(want, Math.min(1, dt * 14));
     const cp = Math.cos(this.pitch);
     dir.set(Math.sin(this.yaw) * cp, Math.sin(this.pitch), Math.cos(this.yaw) * cp);
-    let d = this.dist;
+    let d = this.dist + (this.cart ? Math.min(3, Math.abs(this.cart.speed) * 0.28) : 0);
     if (w) {
       d = w.clearance(look.x, look.y, look.z, dir.x, dir.y, dir.z, d);
       // Encurta diante de encostas
@@ -361,7 +409,7 @@ export class Player {
       c.y += (Math.random() - 0.5) * s;
     }
     // Leve abertura de campo em alta velocidade
-    const fov = 60 + (this.mount ? Math.min(12, Math.max(0, this.mount.speed - 5) * 1.5) : 0);
+    const fast = this.mount?.speed ?? this.cart?.speed ?? 0, fov = 60 + Math.min(12, Math.max(0, fast - 5) * 1.5);
     if (Math.abs(this.camera.fov - fov) > 0.05) { this.camera.fov += (fov - this.camera.fov) * Math.min(1, dt * 3); this.camera.updateProjectionMatrix(); }
     this.camera.lookAt(look);
   }

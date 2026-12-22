@@ -12,6 +12,7 @@ export const TUNE = {
   restitution: 8,                        // denários por nível de suspeita (Zaqueu)
   prices: { pao: 1, hospedaria: 2, sandalias: 20, jumento: 25, camelo: 50, cavalo: 70 },
   delivery: { base: 4, perMeter: 0.016, speed: 4.6, slack: 25 },
+  rent: 4,
   sheep: 10, fish: 2, vineyard: 8, race: 25, bandits: 15, samaritanCost: 2,
   timeSpeed: 1 / 900,
 };
