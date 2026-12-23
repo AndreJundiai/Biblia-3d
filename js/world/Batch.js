@@ -34,7 +34,7 @@ export function bake(objects, add) {
   const visit = o => {
     if (o.userData.moves || !o.visible) return;
     if (o.isMesh && !o.isInstancedMesh && !o.isSkinnedMesh && !Array.isArray(o.material) && !o.material.transparent && o.geometry.attributes.normal && !o.geometry.attributes.color) {
-      const e = o.matrixWorld.elements, key = `${o.material.uuid}|${Math.floor(e[12] / CELL)}|${Math.floor(e[14] / CELL)}|${+o.castShadow}${+o.receiveShadow}`;
+      const e = o.matrixWorld.elements, C = o.material.userData.quadra ?? CELL, key = `${o.material.uuid}|${Math.floor(e[12] / C)}|${Math.floor(e[14] / C)}|${+o.castShadow}${+o.receiveShadow}`;
       let l = lots.get(key); if (!l) lots.set(key, l = { mat: o.material, cast: o.castShadow, recv: o.receiveShadow, list: [] }); l.list.push({ geo: o.geometry, m: o.matrixWorld }); gone.push(o);
     }
     o.children.forEach(visit);

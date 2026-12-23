@@ -35,7 +35,7 @@ export function house(world, x, z, { w = 6, d = 6, h = 3.2, mat = M().basalt, ro
   }
   // Porta com batentes e verga; janelas pequenas e altas, com moldura
   P(1.1, 2, 0.1, 0, 0, d / 2 + 0.03, m.darkWood); P(1.5, 0.2, 0.26, 0, 2, d / 2 + 0.04, m.wood); for (const s of [-1, 1]) P(0.13, 2, 0.2, s * 0.62, 0, d / 2 + 0.03, m.wood);
-  const janela = (lx, ly, lz, lado) => { const [a, b] = lado ? [0.08, 0.55] : [0.55, 0.08], [c, e] = lado ? [0.16, 0.75] : [0.75, 0.16]; P(a, 0.65, b, lx, ly, lz, vao()); P(c, 0.1, e, lx, ly + 0.65, lz, m.wood); P(c, 0.08, e, lx, ly - 0.08, lz, m.wood); };
+  const janela = (lx, ly, lz, lado) => { const [a, b] = lado ? [0.08, 0.55] : [0.55, 0.08], [c, e] = lado ? [0.16, 0.75] : [0.75, 0.16]; P(a, 0.65, b, lx, ly, lz, vao()).castShadow = false; P(c, 0.1, e, lx, ly + 0.65, lz, m.wood); P(c, 0.08, e, lx, ly - 0.08, lz, m.wood); };
   for (let k = 0; k * 2.9 + 2.6 < h; k++) { const a = k * 2.9 + 1.45; if (w > 4.6) for (const s of [-1, 1]) if (k || (n + s) % 3) janela(s * w * 0.31, a, d / 2 + 0.01, 0); if (k) janela(0, a, d / 2 + 0.01, 0); if (n % 2) janela(w / 2 + 0.01, a, -d * 0.18, 1); if (n % 3) janela(-w / 2 - 0.01, a, d * 0.12, 1); }
   // Escada externa para o terraço
   if (stairs) for (let i = 0; i < 6; i++) P(0.9, (i + 1) * h / 6, 0.5, w / 2 + 0.45, 0, d / 2 - 0.5 - i * 0.5);
@@ -46,8 +46,8 @@ export function house(world, x, z, { w = 6, d = 6, h = 3.2, mat = M().basalt, ro
   return g;
 }
 let _telha, _vao;
-const tijolo = () => _telha ||= (() => { const t = pbr(new THREE.MeshStandardMaterial({ color: 0xa85a38, roughness: 0.9 }), 'telha', { color: 0xffffff }); t.userData.shared = true; return t; })();
-const vao = () => _vao ||= Object.assign(new THREE.MeshStandardMaterial({ color: 0x0d0906, roughness: 1 }), { userData: { shared: true } });
+const tijolo = () => _telha ||= (() => { const t = pbr(new THREE.MeshStandardMaterial({ color: 0xa85a38, roughness: 0.9 }), 'telha', { color: 0xffffff }); t.userData.shared = true; t.userData.quadra = 96; return t; })();
+const vao = () => _vao ||= Object.assign(new THREE.MeshStandardMaterial({ color: 0x0d0906, roughness: 1 }), { userData: { shared: true, quadra: 144 } });
 
 export function column(world, x, z, { h = 7, r = 0.45, mat = M().marble, base } = {}) {
   const y = base ?? world.heightAt(x, z);

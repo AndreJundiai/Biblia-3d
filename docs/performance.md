@@ -91,3 +91,27 @@ leva `userData.moves = true`; `grass()` faz canteiros de 32 m que rareiam com a 
 - Custo contado aqui: mesmas chamadas e triângulos com ela ligada ou desligada (Baixa 202 e 206; Alta 247 e 244: a diferença é gente andando). O que aumenta é a conta por pixel e a memória de textura.
 - **Milissegundos por efeito: sem medição**, porque o servidor não tem placa de vídeo. No aparelho: ligue o medidor, pare na praça e compare o tempo de GPU com a opção ligada e desligada.
 - Teste: `node tests/amostra.js`.
+
+### Extensão ao mundo aberto e aos capítulos (aprovada)
+
+O botão agora se chama "Imagem nova" e vale em todas as regiões, menos Jundiaí e as visões do Apocalipse. `js/world/Amostra.js` cuida do mundo aberto e dos estilos de parede; `js/world/Cenario.js`, dos capítulos.
+
+- Cada lugar com o seu material: calcário (Jerusalém, Belém, Nazaré, Sicar), basalto (Cafarnaum e Galileia), adobe (Jericó), reboco pintado e telha (Cesareia, Roma, Éfeso, Corinto, Filipos, Antioquia).
+- Calçamento só em cidade e estrada romana; nas aldeias, terra batida.
+- Janelas, vergas, vigas, parapeito e telhado das casas dos capítulos são geometria e continuam com a imagem nova desligada.
+- Corrigido em todos os níveis: metade das lâminas de capim saía preta.
+
+Chamadas de desenho / mil triângulos no ponto de partida (Baixa, 800 x 450; variam alguns por cento com as pessoas em cena):
+
+| Lugar | Antes | Depois |
+|---|---|---|
+| Éfeso | 170 / 423 | 146 / 428 |
+| Roma | 170 / 415 | 189 / 456 |
+| Jerusalém (capítulo) | 170 / 701 | 175 / 703 |
+| Antioquia | 120 / 224 | 119 / 224 |
+| Galileia | 137 / 482 | 135 / 410 |
+| Damasco | 105 / 291 | 111 / 262 |
+| Cafarnaum (mundo aberto) | 281 / 680 | 253 / 614 |
+| Cesareia (mundo aberto) | 282 / 759 | 279 / 756 |
+
+O tempo da placa de vídeo (ms) e o FPS **não foram medidos**: aqui não há GPU.

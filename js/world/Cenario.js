@@ -21,6 +21,7 @@ let vestidos = false;
 export function vesteMateriais() {
   if (vestidos) return; vestidos = true; const M = materials();
   for (const k of ['limestone', 'limestoneWarm', 'olive', 'leaf']) M[k].userData.fixo = true;
+  for (const k of ['wood', 'darkWood']) M[k].userData.quadra = 144;   // peças pequenas (vergas, vigas): poucos triângulos, lotes maiores
   M.limestoneWarm.color.set(0xeee2cc); parede(M.limestone); parede(M.limestoneWarm); folhas(M.olive); folhas(M.leaf);
 }
 
