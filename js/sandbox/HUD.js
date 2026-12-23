@@ -19,9 +19,10 @@ const ICON = {
   roda: (g, r) => { g.lineWidth = r * 0.2; g.strokeStyle = g.fillStyle; g.beginPath(); g.arc(0, 0, r * 0.75, 0, 7); for (let i = 0; i < 4; i++) { const a = i * 0.785; g.moveTo(-Math.cos(a) * r * 0.75, -Math.sin(a) * r * 0.75); g.lineTo(Math.cos(a) * r * 0.75, Math.sin(a) * r * 0.75); } g.stroke(); },
   balanca: (g, r) => { g.lineWidth = r * 0.16; g.strokeStyle = g.fillStyle; g.beginPath(); g.moveTo(0, -r * 0.8); g.lineTo(0, r * 0.7); g.moveTo(-r * 0.7, -r * 0.45); g.lineTo(r * 0.7, -r * 0.45); g.moveTo(-r * 0.4, r * 0.7); g.lineTo(r * 0.4, r * 0.7); g.stroke(); for (const q of [-1, 1]) { g.beginPath(); g.arc(q * r * 0.7, -r * 0.05, r * 0.32, 0, 3.14); g.fill(); } },
   sandalia: (g, r) => { g.beginPath(); g.ellipse(0, 0, r * 0.38, r * 0.82, 0.3, 0, 7); g.fill(); },
+  missao: (g, r) => { g.beginPath(); g.moveTo(-r * 0.24, -r * 0.95); g.lineTo(r * 0.24, -r * 0.95); g.lineTo(r * 0.13, r * 0.28); g.lineTo(-r * 0.13, r * 0.28); g.closePath(); g.fill(); g.beginPath(); g.arc(0, r * 0.68, r * 0.2, 0, 7); g.fill(); },
   destino: (g, r) => { g.beginPath(); g.moveTo(0, r * 0.9); g.bezierCurveTo(-r, -r * 0.1, -r * 0.7, -r, 0, -r); g.bezierCurveTo(r * 0.7, -r, r, -r * 0.1, 0, r * 0.9); g.fill(); },
 };
-const COLOR = { historia: '#ffd34d', kairos: '#7fe3ff', carga: '#e8b06a', ovelha: '#ffffff', peixe: '#9fd8ff', uva: '#c99aff', coroa: '#b8e07a', espada: '#ff9a8a', mao: '#ffb3c7', pao: '#ffdf9a', cama: '#a8d0ff', cavalo: '#e6c9a0', roda: '#e6b070', balanca: '#c9f0c0', sandalia: '#e6c9a0', destino: '#ff6fd8' };
+const COLOR = { missao: '#9fe3ff', historia: '#ffd34d', kairos: '#7fe3ff', carga: '#e8b06a', ovelha: '#ffffff', peixe: '#9fd8ff', uva: '#c99aff', coroa: '#b8e07a', espada: '#ff9a8a', mao: '#ffb3c7', pao: '#ffdf9a', cama: '#a8d0ff', cavalo: '#e6c9a0', roda: '#e6b070', balanca: '#c9f0c0', sandalia: '#e6c9a0', destino: '#ff6fd8' };
 
 export function drawIcon(g, name, x, y, r, disc = true) {
   g.save(); g.translate(x, y);
@@ -94,4 +95,4 @@ export class HUD {
     const p = sb.ctx.player; g.save(); g.translate(X(p.pos.x), X(p.pos.z)); g.rotate(Math.PI - p.heading); g.fillStyle = '#fff'; g.strokeStyle = '#1a1006'; g.lineWidth = 2.5; g.beginPath(); g.moveTo(0, -14); g.lineTo(10, 11); g.lineTo(0, 5); g.lineTo(-10, 11); g.closePath(); g.fill(); g.stroke(); g.restore();
   }
 }
-export const LEGEND = [['kairos', 'Próximo ponto no tempo'], ['carga', 'Entregas'], ['ovelha', 'Pastor'], ['peixe', 'Pesca'], ['uva', 'Vinha'], ['coroa', 'Corrida'], ['espada', 'Estrada livre'], ['mao', 'Ajuda'], ['pao', 'Pão'], ['cama', 'Hospedaria'], ['cavalo', 'Montarias'], ['roda', 'Carros'], ['balanca', 'Restituição'], ['destino', 'Seu destino']];
+export const LEGEND = [['kairos', 'Próximo ponto no tempo'], ['missao', 'Missões'], ['carga', 'Entregas'], ['ovelha', 'Pastor'], ['peixe', 'Pesca'], ['uva', 'Vinha'], ['coroa', 'Corrida'], ['espada', 'Estrada livre'], ['mao', 'Ajuda'], ['pao', 'Pão'], ['cama', 'Hospedaria'], ['cavalo', 'Montarias'], ['roda', 'Carros'], ['balanca', 'Restituição'], ['destino', 'Seu destino']];

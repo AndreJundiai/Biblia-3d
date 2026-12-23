@@ -216,3 +216,4 @@ body[data-device=controle] { cursor: none; }
 body.contraste { --bg: rgba(0, 0, 0, .94); --ink: #fff; --gold: #ffe08a; --gold-dim: #ffd36a; --border: #ffe08a; }
 body.contraste button { background: #000; } body.contraste button:hover:not(:disabled) { background: #3a2a00; } body.contraste .muted, body.contraste .controls-help, body.contraste #dialogue .hint { color: #fff; } body.contraste #subtitle, body.contraste #toast { background: rgba(0, 0, 0, .88); padding: .3em .7em; }
 #hud.com-dica #tip { display: none; }
+#kairos article.missao { border-left: 3px solid var(--border); padding-left: .8em; margin: .8em 0; } #kairos article.missao.ativa { border-color: #9fe3ff; } #kairos article.missao.feita { opacity: .85; } #kairos article.missao h4 { margin: .2em 0; } #kairos article.missao button { margin: .3em .4em .3em 0; min-height: 40px; }

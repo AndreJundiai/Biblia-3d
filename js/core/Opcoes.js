@@ -1,7 +1,7 @@
 // Opções de conforto e acessibilidade, guardadas neste aparelho (não fazem parte do save da história).
 const CHAVE = 'kairos-opcoes';
 const pede = q => { try { return matchMedia(q).matches; } catch { return false; } };
-const PADRAO = { texto: 0, contraste: pede('(prefers-contrast: more)') ? 1 : 0, cores: 0, sons: 0, tremor: pede('(prefers-reduced-motion: reduce)') ? 2 : 0, vibra: 0, olhar: 1, inverte: 0, corre: 0, agacha: 0, dicas: 0, teclas: {} };
+const PADRAO = { texto: 0, contraste: pede('(prefers-contrast: more)') ? 1 : 0, cores: 0, sons: 0, tremor: pede('(prefers-reduced-motion: reduce)') ? 2 : 0, vibra: 0, olhar: 1, inverte: 0, corre: 0, agacha: 0, dicas: 0, marcador: 0, teclas: {} };
 export const opcoes = { ...PADRAO };
 try { const v = JSON.parse(localStorage.getItem(CHAVE)); if (v && typeof v === 'object') for (const k in PADRAO) if (typeof v[k] === typeof PADRAO[k]) opcoes[k] = v[k]; if (!opcoes.teclas) opcoes.teclas = {}; } catch { /* sem armazenamento: valem os padrões */ }
 const grava = () => { try { localStorage.setItem(CHAVE, JSON.stringify(opcoes)); } catch { /* idem */ } };
@@ -17,6 +17,7 @@ export const LISTA = [
   ['inverte', 'Olhar vertical', ['Normal', 'Invertido']],
   ['corre', 'Correr', ['Segurar a tecla', 'Ligar e desligar']],
   ['agacha', 'Agachar', ['Segurar a tecla', 'Ligar e desligar']],
+  ['marcador', 'Marcador de missão', ['Ligado', 'Desligado']],
   ['dicas', 'Dicas', ['Ligadas', 'Desligadas']],
 ];
 export const valor = {

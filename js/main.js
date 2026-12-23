@@ -386,7 +386,7 @@ function renderCodex(selected) {
   }
 }
 
-const kairos = new Kairos(state, { openMap: () => openMap() });
+const kairos = new Kairos(state, { openMap: () => openMap(), missoes: () => ctx.sandbox?.missoes, fecha: () => closePanels() });
 dialogue.where = () => current?.title ?? '';
 function openKairos(tab) { if (ctx.busy()) return; if (current?.id === 'jundiai') return toast('O celular está carregando ao lado da cama.'); const seen = ctx.sandbox?.showPhone(); openPanel(ui.kairos); if (tab === 'exegeta') kairos.study = kairos.current(current?.id); kairos.show(tab); return seen; }
 const mapCanvas = $('#map-canvas');

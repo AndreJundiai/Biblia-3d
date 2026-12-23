@@ -8,10 +8,11 @@ const norm = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase
 const CHAPTER = Object.fromEntries(STORY.map(s => [s.id, s.done]));
 
 export class Kairos {
-  constructor(state, { openMap, go }) {
+  constructor(state, { openMap, go, missoes, fecha }) {
+    this.missoesDe = missoes; this.fecha = fecha;
     this.state = state; this.openMap = openMap; this.go = go; this.root = document.getElementById('kairos'); this.tab = 'agora'; this.study = null; this.query = '';
     this.body = this.root.querySelector('.k-body'); this.nav = this.root.querySelector('.k-nav');
-    this.tabs = { agora: 'Agora', diario: 'Diário', exegeta: 'Modo Exegeta', busca: 'Buscar', tempo: 'Linha do tempo', evangelhos: '4 Evangelhos', palavras: 'Tradutor', decisoes: 'Decisões', andre: 'André' };
+    this.tabs = { agora: 'Agora', missoes: 'Missões', diario: 'Diário', exegeta: 'Modo Exegeta', busca: 'Buscar', tempo: 'Linha do tempo', evangelhos: '4 Evangelhos', palavras: 'Tradutor', decisoes: 'Decisões', andre: 'André' };
     for (const [k, n] of Object.entries(this.tabs)) { const b = el('button', n); b.dataset.tab = k; b.addEventListener('click', () => this.show(k)); this.nav.append(b); }
     const m = el('button', 'Mapa'); m.addEventListener('click', () => this.openMap()); this.nav.append(m);
   }
@@ -29,6 +30,19 @@ export class Kairos {
     b.append(el('p', 'Sem rede. Sem sinal. O aplicativo KAIROS não pode ser fechado nem desinstalado.', 'muted'), el('h4', 'Anomalia temporal'));
     const d = CAMPANHA.filter(c => c.regiao).length, f = STORY.filter(s => this.state.isDone(s.done)).length, bar = el('div', undefined, 'k-bar'), i = el('i'); i.style.width = f / STORY.length * 100 + '%'; bar.append(i); b.append(bar, el('p', `${f} de ${STORY.length} pontos atravessados. A volta para 2027 só aparece no fim da linha.`, 'muted'), el('h4', 'Campanha'));
     const ul = el('ul', undefined, 'k-camp'); for (const c of CAMPANHA) { const li = el('li', undefined, c.estado); li.append(el('b', c.n ? `${c.n}. ${c.t}` : c.t), el('span', c.ref), el('em', c.estado === 'pronto' ? 'jogável' : c.estado === 'parte' ? 'em parte. Falta: ' + c.falta : 'ainda não construído')); ul.append(li); } b.append(ul);
+  }
+  missoes(b) {
+    const M = this.missoesDe?.(); b.append(el('h3', 'Missões')); if (!M) return b.append(el('p', 'As missões ficam no mundo aberto. Volte a ele para ver onde estão e continuar.', 'muted'));
+    const L = M.lista(), nomes = { principal: 'Principais', secundaria: 'Secundárias', desafio: 'Desafios' }, vila = m => M.sb.constructor.vila(m.em[0]);
+    b.append(el('p', `${L.filter(q => q.d.fim && !q.m.repete).length} de ${L.filter(q => !q.m.repete).length} concluídas. O marcador pode ser desligado em Opções.`, 'muted'));
+    for (const c in nomes) { b.append(el('h4', nomes[c])); for (const { m, d, estado } of L.filter(q => q.m.classe === c)) {
+      const a = el('article'); a.className = 'missao ' + estado; if (estado === 'fechada') { a.append(el('h4', '???'), el('p', 'Aparece quando a história avançar.', 'muted')); b.append(a); continue; }
+      a.append(el('h4', m.nome), el('p', `${m.dono.nome} · ${vila(m)} · ${m.dif} · cerca de ${m.min} min${d.vezes > 1 ? ` · feita ${d.vezes} vezes` : ''}`, 'ref'), el('p', m.motivo));
+      for (const t of estado === 'feita' ? [] : M.feitos(m)) a.append(el('p', '✓ ' + t, 'muted')); if (estado === 'ativa') a.append(el('p', '→ ' + M.passo?.obj)); if (estado === 'feita') a.append(el('p', '✓ Concluída', 'muted'));
+      const bt = (t, fn) => { const x = el('button', t); x.addEventListener('click', () => { this.fecha(); fn(); }); a.append(x); };
+      if (estado === 'ativa') bt('Guardar para depois', () => M.para()); else if (!M.sb.job) { if (estado === 'guardada') bt('Retomar daqui', () => M.retoma(m.id)); if (estado === 'nova') bt('Marcar no mapa', () => { const p = M.ponto(m.em); M.sb.waypoint = { x: p.x, z: p.z }; }); }
+      if (estado === 'feita') { const s = el('details'); s.append(el('summary', 'O que é bíblico e o que é ficção')); for (const [k, t] of [['bib', 'Está na Bíblia.'], ['his', 'História.'], ['teo', 'Interpretação.'], ['fic', 'Ficção do jogo.']]) this.para(s, t, m.camadas[k]); a.append(s); }
+      b.append(a); } }
   }
   exegeta(b) {
     const id = this.study && ESTUDO[this.study] ? this.study : this.current(this.region), e = ESTUDO[id], s = el('select'); this.study = id;

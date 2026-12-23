@@ -18,15 +18,19 @@ import { Traffic } from '../vehicles/Traffic.js';
 import { models } from '../world/Models.js';
 import { PIGMENTS, SKIN_TONES, wet } from '../world/Materials.js';
 import { wetness } from '../characters/People.js';
+import { Missoes } from '../missoes/Missoes.js';
 
 const pick = a => a[Math.floor(Math.random() * a.length)];
 const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
 const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 const dn = n => `${n} denário${n === 1 ? '' : 's'}`;
 
-export const newSave = () => ({ money: TUNE.startMoney, health: 100, mount: 'jumento', sandals: false, scrolls: [], tried: {}, done: {}, pos: null, time: 0.34, tip: 0, alms: {}, met: {}, people: {} });
+export const newSave = () => ({ money: TUNE.startMoney, health: 100, mount: 'jumento', sandals: false, scrolls: [], tried: {}, done: {}, pos: null, time: 0.34, tip: 0, alms: {}, met: {}, people: {}, missoes: {} });
+// Quem inicia um trabalho não atende durante uma missão; padeiros, hospedarias e a história atendem
+const TRABALHO = /^(carga-|pastor|pesca|vinha|corrida|centuriao|ferido)/;
 
 export class Sandbox {
+  static vila(id) { return TOWNS[id]?.name ?? ''; }
   constructor(ctx) {
     this.ctx = ctx; this.world = ctx.world; this.state = ctx.state;
     this.save = Object.assign(newSave(), ctx.state.data.sandbox); ctx.state.data.sandbox = this.save;
@@ -36,14 +40,14 @@ export class Sandbox {
     this.jars = new Jars(this.world, ctx);
     this.grass = new GrassField(this.world, grassKit, this.world.grassScale ?? 1);
     this.lights = Array.from({ length: this.world.lights ?? 3 }).map(() => { const l = new THREE.PointLight(0xffa050, 0, 20, 1.6); this.world.add(l); return l; });
-    this.hud = new HUD(this);
+    this.hud = new HUD(this); this.missoes = new Missoes(this);
     ctx.player.onStrike = () => this.strike();
     ctx.player.onStep = v => ctx.audio.step?.(v); ctx.player.onHoof = h => ctx.audio.hoof?.(h);
     ctx.player.onWheel = (v, slip) => ctx.audio.wheel?.(v, slip); ctx.player.onCrash = (v, c) => this.crash(v, c);
     ctx.player.speedMul = this.save.sandals ? 1.12 : 1;
     this.world.onUpdate((dt, t) => this.update(dt, t));
   }
-  destroy() { document.body.classList.remove('has-job'); const p = this.ctx.player; p.onStrike = p.onStep = p.onHoof = p.onWheel = p.onCrash = null; p.speedMul = 1; wet.value = wetness.value = 0; p.pose = undefined; this.persist(); this.hud.destroy(); document.getElementById('mini').classList.add('hidden'); }
+  destroy() { this.missoes.vez++; document.body.classList.remove('has-job'); const p = this.ctx.player; p.onStrike = p.onStep = p.onHoof = p.onWheel = p.onCrash = null; p.speedMul = 1; wet.value = wetness.value = 0; p.pose = undefined; this.persist(); this.hud.destroy(); document.getElementById('mini').classList.add('hidden'); }
   persist() { const p = this.ctx.player, s = this.save; s.health = Math.max(20, this.health); s.time = this.ctx.env.time; s.cart = this.traffic?.save(); if (!p.mount?.race) s.pos = [p.pos.x, p.pos.z, p.heading]; }
   get stars() { return Math.min(5, Math.ceil(this.heat - 0.001)); }
 
@@ -81,7 +85,9 @@ export class Sandbox {
         c.pause[i] = 5; c.heading[i] = Math.atan2(p.pos.x - c.px[i], p.pos.z - c.pz[i]); this.ctx.audio.voice?.();
         if (c.kind[i] === 1) return this.say('Soldado', pick(this.stars ? ['Alto! Em nome de César!'] : ['Circulando.', 'Roma mantém a ordem aqui.', 'Contentem-se com o soldo, disse o homem do Jordão… (Lc 3:14)']));
         const night = this.night > 0.6, pool = this.stars ? BARKS.procurado : night && Math.random() < 0.5 ? BARKS.noite : Math.random() < 0.6 ? BARKS[c.town] : BARKS.any;
-        const who = profile(c.town, i, c.looks[i].face), mem = this.save.people[who.id] ||= {};
+        const who = profile(c.town, i, c.looks[i].face), mem = this.save.people[who.id] ||= {}, nova = !this.stars && !mem.medo && (mem.n ?? 0) % 3 !== 2 && this.missoes.boato(c.town);
+        // O mundo lembra: uma vez a cada três conversas ninguém fala do que você fez
+        if (nova && !(mem.ouvi === nova.t)) { mem.ouvi = nova.t; mem.n = (mem.n ?? 0) + 1; if (nova.bom < 0) c.pause[i] = 1; return this.say(`${who.nome}, ${who.idade} anos`, nova.t); }
         this.say(`${who.nome}, ${who.idade} anos`, this.stars ? pick(BARKS.procurado) : speak(who, mem, pick(pool)));
       } };
     }
@@ -108,7 +114,8 @@ export class Sandbox {
     for (const [x, z, n, sp, r] of [[-50, 500, 9, 'ovelha', 26], [120, 520, 6, 'ovelha', 22], [90, -250, 7, 'ovelha', 24], [-90, 60, 3, 'boi', 20], [-250, -110, 3, 'boi', 22], [90, -520, 2, 'boi', 14], [300, 240, 4, 'camelo', 26]]) for (let i = 0; i < n; i++) add(sp, x + (Math.random() - 0.5) * r, z + (Math.random() - 0.5) * r, { range: r * 0.7, wild: true });
   }
   placeOwn(x, z) { const o = this.own; o.pos.set(x, this.world.heightAt(x, z), z); o.speed = 0; o.place(0); }
-  setMount(sp) { // troca a montaria própria
+  setMount(sp) { this.trocaMontaria(sp); this.missoes?.sela(); }
+  trocaMontaria(sp) { // troca a montaria própria
     const o = this.own, { x, z } = this.ctx.player.pos; if (this.ctx.player.mount === o) this.ctx.player.dismount();
     this.world.root.remove(o.group); this.animals = this.animals.filter(a => a !== o); this.save.mount = sp;
     this.own = this.add(sp, x + 2, z + 1, { owned: true, cloth: 0x2f4a7a });
@@ -133,6 +140,7 @@ export class Sandbox {
   crash(v, c) {
     if (this.crashT > this.tick) return; this.crashT = this.tick + 0.35; this.ctx.audio.crash?.(v); const p = this.ctx.player; this.dust(p.pos.x + Math.sin(p.heading) * 1.5, p.pos.z + Math.cos(p.heading) * 1.5);
     if (v > 6) { this.health -= Math.min(30, (v - 5) * 5); this.hitT = 0; if (this.health <= 0) { this.health = 1; p.dismount(); p.stun = 1.8; } }
+    if (v > 3) this.missoes.bateu = true;
     if (c.broken) this.say('', `A roda se soltou! Desça (${this.ctx.input.nome('f')}) e conserte o carro (${this.ctx.input.nome('e')}).`);
   }
   async carpenter() {
@@ -189,7 +197,7 @@ export class Sandbox {
     return false;
   }
   crime(kind, pos) {
-    if (!this.witness(pos)) return false;
+    if (!this.witness(pos)) return false; const vila = this.crowds.find(c => c.town && Math.hypot(pos.x - TOWNS[c.town].x, pos.z - TOWNS[c.town].z) < TOWNS[c.town].R * 1.3)?.town; if (kind !== 'break') this.missoes.falado(kind === 'trample' ? 'hit' : kind, vila);
     const before = this.stars; this.heat = Math.min(5, this.heat + TUNE.crimes[kind]); this.lostT = 0;
     if (this.stars > before) this.ctx.audio.sfx?.('alert');
     if (!this.save.met.heat && this.stars) { this.save.met.heat = 1; this.hud.say('', 'Você está sob suspeita. Saia da vista dos soldados até eles desistirem, ou acerte as contas com Zaqueu, em Jericó.', 8000); }
@@ -198,7 +206,7 @@ export class Sandbox {
   updateHeat(dt) {
     const p = this.ctx.player, st = this.stars;
     if (!st) { if (this.squad.alive && !this.squad.state.some((s, i) => s !== STATE.GONE && Math.hypot(this.squad.px[i] - p.pos.x, this.squad.pz[i] - p.pos.z) < 60)) { this.squad.alive = false; this.squad.state.fill(STATE.GONE); } this.updateRiders(dt, 0); this.heat = Math.max(0, this.heat); return; }
-    let seen = false; const range = TUNE.guardSeeR + st * 5;
+    let seen = false; const range = (TUNE.guardSeeR + st * 5) * (this.missoes.tem('manto') ? 0.85 : 1);
     if (!this.ctx.busy()) for (const c of this.crowds) {
       if (c.asleep || c === this.bandits) continue;
       for (let i = 0; i < c.count; i++) if (c.kind[i] === 1 && c.state[i] < STATE.DOWN) {
@@ -278,7 +286,7 @@ export class Sandbox {
   heal(n) { this.health = Math.min(100, this.health + n); }
   money(n) { this.save.money = Math.max(0, this.save.money + n); if (n > 0) this.ctx.audio.sfx?.('coin'); }
   async down(kind) {
-    if (this.downing) return; this.downing = true; const { ctx } = this, p = ctx.player, s = this.save; this.health = 1; if (this.job) this.endJob(false);
+    if (this.downing) return; this.downing = true; const { ctx } = this, p = ctx.player, s = this.save; this.health = 1; if (this.job?.missao) this.missoes.caiu(); else if (this.job) this.endJob(false);
     p.dismount(); p.stun = 3; await ctx.wait(1300); const guard = kind === 1;
     await ctx.fade(1800, () => {
       const lost = guard ? Math.min(TUNE.fineMax, Math.ceil(s.money * TUNE.fine)) : Math.ceil(s.money * TUNE.robbed); s.money -= lost; this.lostMoney = lost; this.heat = 0; this.squad.state.fill(STATE.GONE); for (const r of this.riders) this.world.root.remove(r.h.group, r.f); this.riders = [];
@@ -296,17 +304,17 @@ export class Sandbox {
   poi(o) { // {id, icon, x, z, label, who, action, enabled, radius}
     const w = this.world; let f = null;
     if (o.who) { const [x, z] = o.fixed ? [o.x, o.z] : w.resolve(o.x, o.z, 0.5); o.x = x; o.z = z; f = figure({ detail: 0.6, ...o.who }); f.position.set(x, w.heightAt(x, z), z); f.rotation.y = o.rot ?? Math.random() * 6; const h = f.userData.human; h.auto = false; h.pose = o.pose ?? POSE.NORMAL; w.add(f); w.addCircleCollider(x, z, 0.4); o.fig = f; }
-    const it = w.interact({ id: o.id, pos: [o.x, w.heightAt(o.x, o.z), o.z], radius: o.radius ?? 2.6, label: o.label, enabled: () => !this.downing && (!this.job || o.always) && (o.enabled?.() ?? true), markerHeight: o.who ? 2.35 : 2.6, action: o.action });
+    const it = w.interact({ id: o.id, pos: [o.x, w.heightAt(o.x, o.z), o.z], radius: o.radius ?? 2.6, label: o.label, enabled: () => !this.downing && (!this.job || o.always || (this.job.missao && !TRABALHO.test(o.id))) && (o.enabled?.() ?? true), markerHeight: o.who ? 2.35 : 2.6, action: o.action });
     o.it = it; this.pois.push(o); return o;
   }
   buildPlaces() {
     const S = (id, i = 0) => townInfo[id].stalls[i % townInfo[id].stalls.length], seller = { robe: 0xb8743a, skin: 0x9e6b47, hood: 0xe8dfc8, face: 'man' };
     // Padeiros em todas as vilas
-    for (const id in TOWNS) { const s = S(id); if (s) this.poi({ id: 'pao-' + id, icon: 'pao', x: s.bx, z: s.bz, fixed: true, rot: s.rot, radius: 4.2, who: { ...seller, robe: pick(PIGMENTS) }, label: `Comprar pão (${dn(TUNE.prices.pao)})`, always: true, action: () => { if (this.save.money < 1) return this.say('Padeiro', 'Sem denário, sem pão. Procure trabalho: veja os símbolos no mapa (M).'); this.money(-1); this.heal(45); this.ctx.audio.sfx?.('eat'); this.say('Padeiro', pick(['Pão de cevada, ainda quente!', 'O pão nosso de cada dia…', 'Coma e siga em paz.'])); } }); }
+    for (const id in TOWNS) { const s = S(id); if (s) this.poi({ id: 'pao-' + id, icon: 'pao', x: s.bx, z: s.bz, fixed: true, rot: s.rot, radius: 4.2, who: { ...seller, robe: pick(PIGMENTS) }, label: `Comprar pão (${dn(TUNE.prices.pao)})`, always: true, action: () => { const custa = this.missoes.preco(id, 1); if (this.save.money < custa) return this.say('Padeiro', 'Sem denário, sem pão. Procure trabalho: veja os símbolos no mapa (M).'); if (custa) this.money(-custa); this.heal(45); this.ctx.audio.sfx?.('eat'); this.say('Padeiro', pick(['Pão de cevada, ainda quente!', 'O pão nosso de cada dia…', 'Coma e siga em paz.'])); } }); }
     // Hospedarias
     for (const id of ['jerusalem', 'jerico', 'cafarnaum', 'cesareia']) { const s = S(id, 1); this.poi({ id: 'hosp-' + id, icon: 'cama', x: s.bx, z: s.bz, fixed: true, rot: s.rot, radius: 4.2, who: { robe: 0x5d6b8a, skin: 0xa87452, hood: null, face: 'elder' }, label: `Dormir até o amanhecer (${dn(TUNE.prices.hospedaria)})`, enabled: () => !this.stars, action: () => this.sleep() }); }
     // Montarias à venda
-    for (const [id, sp, i] of [['belem', 'jumento', 1], ['jerico', 'camelo', 2], ['cesareia', 'cavalo', 2], ['jerusalem', 'cavalo', 2]]) { const s = S(id, i); if (!s) continue; const P = TUNE.prices[sp]; this.poi({ id: 'vende-' + sp + id, icon: 'cavalo', x: s.bx, z: s.bz, fixed: true, rot: s.rot, radius: 4.2, who: { ...seller, robe: 0x7a8456 }, label: `Comprar ${SPECIES[sp].name.toLowerCase()} (${dn(P)})`, enabled: () => this.save.mount !== sp, action: async () => { if (this.save.money < P) return this.say('Tratador', `Este animal vale ${dn(P)}. Você tem ${this.save.money}.`); let ok = false; await this.ctx.say([{ s: 'Tratador', t: `Bom ${SPECIES[sp].name.toLowerCase()}! Fico com o seu ${SPECIES[this.save.mount].name.toLowerCase()} como parte do negócio. Fechado?`, choices: [{ t: `Comprar por ${dn(P)}`, then: [() => { ok = true; }] }, { t: 'Agora não' }] }]); if (ok) { this.money(-P); this.setMount(sp); if (sp === 'cavalo') this.tried('cavalo'); this.ctx.toast(`${SPECIES[sp].name} comprado. Monte com F.`); } } }); }
+    for (const [id, sp, i] of [['belem', 'jumento', 1], ['jerico', 'camelo', 2], ['cesareia', 'cavalo', 2], ['jerusalem', 'cavalo', 2]]) { const s = S(id, i); if (!s) continue; const P = () => this.missoes?.preco(id, TUNE.prices[sp]) ?? TUNE.prices[sp]; this.poi({ id: 'vende-' + sp + id, icon: 'cavalo', x: s.bx, z: s.bz, fixed: true, rot: s.rot, radius: 4.2, who: { ...seller, robe: 0x7a8456 }, label: `Comprar ${SPECIES[sp].name.toLowerCase()} (${dn(P())})`, enabled: () => this.save.mount !== sp, action: async () => { if (this.save.money < P()) return this.say('Tratador', `Este animal vale ${dn(P())}. Você tem ${this.save.money}.`); let ok = false; await this.ctx.say([{ s: 'Tratador', t: `Bom ${SPECIES[sp].name.toLowerCase()}! Fico com o seu ${SPECIES[this.save.mount].name.toLowerCase()} como parte do negócio. Fechado?`, choices: [{ t: `Comprar por ${dn(P())}`, then: [() => { ok = true; }] }, { t: 'Agora não' }] }]); if (ok) { this.money(-P()); this.setMount(sp); if (sp === 'cavalo') this.tried('cavalo'); this.ctx.toast(`${SPECIES[sp].name} comprado. Monte com F.`); } } }); }
     { const s = S('jerusalem', 3); this.poi({ id: 'sandalias', icon: 'sandalia', x: s.bx, z: s.bz, fixed: true, rot: s.rot, radius: 4.2, who: { ...seller, robe: 0x9c3b2b }, label: `Sandálias de viagem (${dn(TUNE.prices.sandalias)})`, enabled: () => !this.save.sandals, action: () => { if (this.save.money < TUNE.prices.sandalias) return this.say('Sapateiro', `São ${dn(TUNE.prices.sandalias)}. Couro bom, sola dupla.`); this.money(-TUNE.prices.sandalias); this.save.sandals = true; this.ctx.player.speedMul = 1.12; this.ctx.toast('Sandálias novas: você anda e corre mais rápido.'); } }); }
     // Mendigos
     for (const [id, dx, dz] of [['jerusalem', -9, 11], ['jerico', 10, -7], ['cafarnaum', -8, 7], ['cesareia', 9, -8], ['sicar', -8, 7]]) { const t = TOWNS[id]; this.poi({ id: 'esmola-' + id, icon: 'mao', x: t.plaza[0] + dx * 1.25, z: t.plaza[1] + dz * 1.25, pose: POSE.KNEEL, who: { robe: 0x6a5a48, skin: 0x7a4d33, hood: 0x8a7a64, face: 'elder' }, label: 'Dar 1 denário', enabled: () => !this.save.alms[id], action: () => { if (!this.save.money) return this.say('Mendigo', 'Você tem tão pouco quanto eu. Deus o abençoe mesmo assim.'); this.money(-1); this.save.alms[id] = 1; this.state.addVirtue('amor', 1); this.say('Mendigo', 'Deus lhe pague! Que a sua mão esquerda não saiba o que fez a direita. (Mt 6:3)'); } }); }
@@ -336,17 +344,18 @@ export class Sandbox {
     this.money(-TUNE.prices.hospedaria); await this.ctx.fade(1600, () => { this.ctx.env.time = 0.28; this.health = 100; this.save.alms = {}; this.persist(); this.state.save(); }); this.say('Hospedeiro', 'Dormiu bem? O sol já nasceu.');
   }
   async zaqueu() {
+    if (!this.stars) { const m = this.missoes.acha('balancas'); if (this.missoes.aberta(m) && !this.missoes.atual) return this.missoes.fala(m); }
     const cost = this.stars * TUNE.restitution; let pay = false;
     if (!this.stars) return this.ctx.say([{ s: 'Zaqueu', t: 'Eu cobrava mais do que devia. Um dia ele olhou para cima da figueira, me chamou pelo nome e quis jantar na minha casa.', r: 'Lc 19:1-7' }, { s: 'Zaqueu', t: 'Desde então, devolvo quatro vezes o que tirei. Se um dia você errar e os soldados o procurarem, venha: eu ajudo a acertar as contas.', r: 'Lc 19:8', codex: 'par_zaqueu' }]);
     await this.ctx.say([{ s: 'Zaqueu', t: `Os soldados procuram você. Restituir custa ${dn(cost)}: levo aos prejudicados e o caso se encerra.`, r: 'cf. Lc 19:8', choices: [...(this.save.money >= cost ? [{ t: `Restituir ${dn(cost)}`, then: [() => { pay = true; }] }] : [{ t: 'Não tenho tudo isso' }]), { t: 'Ainda não' }] }]);
-    if (pay) { this.money(-cost); this.heat = 0; for (const c of this.crowds) for (let i = 0; i < c.count; i++) if (c.kind[i] === 1 && c.state[i] === STATE.CHASE) c.state[i] = STATE.PATROL; this.state.addVirtue('fe', 1); this.tried('restituir'); }
+    if (pay) { this.money(-cost); this.heat = 0; for (const c of this.crowds) for (let i = 0; i < c.count; i++) if (c.kind[i] === 1 && c.state[i] === STATE.CHASE) c.state[i] = STATE.PATROL; this.state.addVirtue('fe', 1); this.missoes.perdoa(); this.tried('restituir'); }
   }
 
   // ---- Trabalhos: um de cada vez; X desiste
   startJob(j) { j.targets ??= []; j.animals ??= []; j.things = []; this.job = j; document.body.classList.add('has-job'); this.ctx.audio.sfx?.('start'); this.ctx.refresh(); }
   endJob(ok, reward = 0, msg = '') {
-    const j = this.job; if (!j) return; this.job = null; document.body.classList.remove('has-job'); j.cleanup?.(ok); for (const o of j.things) this.world.root.remove(o); document.getElementById('mini').classList.add('hidden');
-    if (ok) { this.money(reward); this.tried(j.id); this.save.done[j.id] = (this.save.done[j.id] || 0) + 1; this.ctx.audio.chord([0, 4, 7, 12], 0.25); this.ctx.banner?.(msg || 'Trabalho feito', reward ? `+${dn(reward)}` : ''); }
+    const j = this.job; if (!j) return; if (j.missao) return j.time !== undefined && j.time <= 0 ? this.missoes.tempoFim() : this.missoes.para(); this.job = null; document.body.classList.remove('has-job'); j.cleanup?.(ok); for (const o of j.things) this.world.root.remove(o); document.getElementById('mini').classList.add('hidden');
+    if (ok) { this.missoes.falado(j.id, { ovelha: 'belem', samaritano: 'jerico', salteadores: 'jerico' }[j.id]); this.money(reward); this.tried(j.id); this.save.done[j.id] = (this.save.done[j.id] || 0) + 1; this.ctx.audio.chord([0, 4, 7, 12], 0.25); this.ctx.banner?.(msg || 'Trabalho feito', reward ? `+${dn(reward)}` : ''); }
     else this.ctx.banner?.(msg || 'Não foi desta vez', 'Você pode tentar de novo quando quiser');
     this.state.save(); this.ctx.refresh();
   }
@@ -425,7 +434,7 @@ export class Sandbox {
   // ================================================================ Mapa
   blips(all = false) {
     const out = [], j = this.job, p = this.ctx.player;
-    if (!j) for (const o of this.pois) if (o.it.enabled()) out.push({ icon: o.icon, x: o.x, z: o.z, far: o.id === 'historia' });
+    if (!j || j.missao) for (const o of this.pois) if (o.it.enabled() && !o.quieto?.() && (!j || o.icon !== 'missao')) out.push({ icon: o.icon, x: o.x, z: o.z, far: o.id === 'historia' });
     if (j) { for (const t of j.targets) out.push(t.small ? { x: t.x, z: t.z, dot: '#c99aff' } : { icon: 'destino', x: t.x, z: t.z, far: true }); for (const s of j.animals) out.push(s.found ? { x: s.pos.x, z: s.pos.z, dot: '#fff' } : { x: s.hint.x, z: s.hint.z, r: 30 }, ...(s.found ? [] : [{ x: s.hint.x, z: s.hint.z, dot: '#ffe08a', far: true, size: 4.5 }])); if (j.id === 'ovelha') out.push({ icon: 'ovelha', x: this.shepherd.x, z: this.shepherd.z, far: true }); }
     if (p.mount !== this.own) out.push({ x: this.own.pos.x, z: this.own.pos.z, dot: '#6fb7ff', far: true, size: 5 });
     { const c = this.traffic?.own; if (c && p.cart !== c) out.push({ x: c.pos.x, z: c.pos.z, dot: '#7fe07a', far: true, size: 5 }); for (const c2 of this.traffic?.carts ?? []) if (c2.rented && p.cart !== c2) out.push({ x: c2.pos.x, z: c2.pos.z, dot: '#7fe07a', far: true, size: 5 }); }
@@ -441,7 +450,7 @@ export class Sandbox {
     this.grass.update(); this.jars.update(dt); this.fx?.update(dt);
     // Noite: janelas e tochas
     const day = Math.sin((ctx.env.time - 0.25) * Math.PI * 2); this.night = Math.max(0, Math.min(1, 0.55 - day * 2.6)); setGlow(this.night, t);
-    if (this.night > 0.05) { const l = this.near3 && this.tick % 0.5 > dt ? this.near3 : this.near3 = [...lampPosts].sort((a, b) => a.distanceToSquared(p.pos) - b.distanceToSquared(p.pos)).slice(0, this.lights.length); this.lights.forEach((q, i) => { if (l[i]) q.position.copy(l[i]); q.intensity = this.night * (26 + Math.sin(t * 13 + i * 2) * 3); }); } else for (const q of this.lights) q.intensity = 0;
+    if (this.night > 0.05) { const l = this.near3 && this.tick % 0.5 > dt ? this.near3 : this.near3 = [...lampPosts].sort((a, b) => a.distanceToSquared(p.pos) - b.distanceToSquared(p.pos)).slice(0, this.lights.length); this.lights.forEach((q, i) => { if (!i && this.missoes.tem('lamparina')) q.position.set(p.pos.x, p.pos.y + 1.9, p.pos.z); else if (l[i]) q.position.copy(l[i]); q.intensity = this.night * (26 + Math.sin(t * 13 + i * 2) * 3); }); } else for (const q of this.lights) q.intensity = 0;
     for (const id in this.navs) this.navs[id].run();
     // Animais
     const own = this.own; own.called = (own.called ?? 0) - dt;
@@ -457,7 +466,7 @@ export class Sandbox {
       if ((inp.hit('attack') || inp.hit('q')) && !this.job?.block) { if (p.cart) this.traffic.shout(); else p.attack(); }
       if (inp.hit('x') && this.job) this.endJob(false, 0, 'Trabalho abandonado');
     }
-    this.updateHeat(dt); this.trample(); this.weather(dt);
+    this.missoes.update(); this.updateHeat(dt); this.trample(); this.weather(dt);
     // Salteadores: atacam quem passa na estrada
     const b = this.bandits; this.banditRest = (this.banditRest ?? 0) - dt; this.banditsAngry = (this.banditsAngry ?? 0) - dt;
     if (!b.asleep && !busy && !this.stars) for (let i = 0; i < b.count; i++) { if (b.state[i] === STATE.PATROL && Math.hypot(b.px[i] - p.pos.x, b.pz[i] - p.pos.z) < (this.banditsAngry > 0 ? 30 : p.crouching ? 6 : 17)) { b.chase(i, p.pos, 7); if (!this.warned) { this.warned = true; this.say('Salteador', 'A bolsa ou a surra!'); ctx.audio.sfx?.('alert'); } } }
@@ -468,7 +477,7 @@ export class Sandbox {
     for (const s of this.scrolls) { s.m.rotation.y += dt; const d = Math.hypot(s.x - p.pos.x, s.z - p.pos.z); s.m.visible = d < 160; if (d < 1.8 && Math.abs(p.pos.y - s.y) < 3) { this.scrolls = this.scrolls.filter(q => q !== s); w.root.remove(s.m); this.save.scrolls.push(s.p.id); this.state.unlockCodex(s.p.id); ctx.audio.chord([0, 7, 12, 16], 0.22); ctx.banner?.(s.p.title, `${s.p.ref} · parábola ${this.save.scrolls.length} de ${PARABLES.length}`); this.hud.say('', s.p.text, 9000); if (this.save.scrolls.length === PARABLES.length) this.tried('parabolas'); break; } }
     if (this.waypoint && Math.hypot(this.waypoint.x - p.pos.x, this.waypoint.z - p.pos.z) < 12) { this.waypoint = null; ctx.toast('Você chegou ao destino.'); }
     if (p.pos.x > jordanX(p.pos.z) + 14 && p.pos.z > -320 && p.pos.z < 390) this.tried('jordao');
-    if ((this.slowT = (this.slowT ?? 0) - dt) < 0) { this.slowT = 0.5; for (const o of this.pois) if (o.fig && (o.id !== 'ferido' || (!this.save.done.samaritano && !this.own.carry))) o.fig.visible = Math.hypot(o.x - p.pos.x, o.z - p.pos.z) < 110; this.placeName = placeName(p.pos.x, p.pos.z); this.ambience(p); if (this.tick % 5 < 0.6) this.persist(); }
+    if ((this.slowT = (this.slowT ?? 0) - dt) < 0) { this.slowT = 0.5; for (const o of this.pois) if (o.fig && !o.some?.() && (o.id !== 'ferido' || (!this.save.done.samaritano && !this.own.carry))) o.fig.visible = Math.hypot(o.x - p.pos.x, o.z - p.pos.z) < 110; this.placeName = placeName(p.pos.x, p.pos.z); this.ambience(p); this.cumprimento(p); if (this.tick % 5 < 0.6) this.persist(); }
     this.tutorial(p); this.hud.update(dt);
   }
   trample() {
@@ -483,6 +492,11 @@ export class Sandbox {
     const sc = this.stars ? 'phrygian' : 'dorian'; if (this.ctx.audio.mood.scale !== sc) this.ctx.audio.setMood({ scale: sc });
   }
   // Primeiro minuto: ensina fazendo, um passo por vez
+  // Quem ouviu falar de você cumprimenta ou se afasta ao cruzar na rua
+  cumprimento(p) {
+    if ((this.oiT = (this.oiT ?? 20) - 0.5) > 0 || this.stars || this.job?.block || p.mount || p.cart || this.ctx.busy()) return; for (const c of this.crowds) { if (c.asleep || !c.town) continue; const i = c.nearest(p.pos, 3.2, p.heading, 0.3); if (i < 0 || c.kind[i] !== 0 || c.state[i] >= STATE.DOWN) continue; const b = this.missoes.boato(c.town); this.oiT = b ? 75 : 20; if (!b) return;
+      const w = profile(c.town, i, c.looks[i].face); if (b.bom > 0) { c.pause[i] = 3; c.heading[i] = Math.atan2(p.pos.x - c.px[i], p.pos.z - c.pz[i]); } this.say(w.nome, b.t); return; }
+  }
   tutorial(p) {
     const s = this.save, inp = this.ctx.input, touch = inp.isTouch, k = t => `<kbd>${inp.nome(t)}</kbd>`; let h = ''; if (opcoes.dicas && s.tip < 4) s.tip = 4;
     if (p.cart) { if (s.tip < 2) { s.tip = 2; this.tipT = this.tick; } if (p.cart.body.damage > 0.6 && !p.cart.broken) h = 'O carro está quase quebrando: pare e conserte (' + inp.nome('e') + ', a pé)'; }
