@@ -2,6 +2,7 @@
 // (caixas giradas, círculos, plataformas e rampas), função de altura e interativos.
 // Ao trocar de região, tudo é descartado e a GPU é liberada (streaming manual por célula).
 import * as THREE from 'three';
+import { bake } from './Batch.js';
 
 const HASH = 12;
 
@@ -26,6 +27,7 @@ export class World {
       }
     });
     this.root.clear();
+    this.still = [];
     this.colliders = new Map(); // hash espacial: célula -> colisores que a tocam
     this.platforms = [];
     this.ramps = [];
@@ -40,6 +42,9 @@ export class World {
   }
 
   add(obj) { this.root.add(obj); return obj; }
+  // Peça que nunca se move: vira parte de um lote em bake(), no fim da montagem da região
+  fixed(obj) { this.root.add(obj); this.still.push(obj); return obj; }
+  bake() { bake(this.still, o => this.add(o)); this.still = []; }
   onUpdate(fn) { this.updaters.push(fn); return fn; }
   removeUpdate(fn) { this.updaters = this.updaters.filter(f => f !== fn); }
 

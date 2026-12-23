@@ -271,7 +271,7 @@ async function loadRegion(id, { white = false } = {}) {
   state.save();
   const at = r.start ? r.start(state, from) : r.spawn;
   world.focus = new THREE.Vector3(at.x, 0, at.z);
-  r.build(ctx);
+  r.build(ctx); world.bake();
   // Garante ponto de nascimento em terra firme
   let { x, z } = at;
   if (r.id === 'terra') [x, z] = world.resolve(x, z, 0.5);
@@ -582,7 +582,7 @@ const people = cast.load().catch(e => console.warn('Modelos do Blender não carr
   // Cena de fundo para a tela título: Galileia ao entardecer
   current = null;
   env.configure({ ...galileia.env, fixedTime: false, time: 0.7 });
-  galileia.build(ctx);
+  galileia.build(ctx); world.bake();
   player.spawn(world, -14, 8, 0);
   player.model.visible = false;
   renderer.compile(scene, camera);

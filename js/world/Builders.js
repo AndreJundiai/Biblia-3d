@@ -41,7 +41,7 @@ export function house(world, x, z, { w = 6, d = 6, h = 3.2, mat = M().basalt, ro
   }
   g.position.set(x, y - 0.1, z);
   g.rotation.y = rot;
-  world.add(g);
+  world.fixed(g);
   world.addBoxCollider(x, z, w + (stairs ? 1.8 : 0), d, rot, h + 0.8);
   return g;
 }
@@ -53,7 +53,7 @@ export function column(world, x, z, { h = 7, r = 0.45, mat = M().marble, base } 
   g.add(mesh(new THREE.BoxGeometry(r * 2.6, 0.3, r * 2.6), mat, 0, 0.15, 0));
   g.add(mesh(new THREE.BoxGeometry(r * 2.5, 0.35, r * 2.5), mat, 0, h + 0.45, 0));
   g.position.set(x, y, z);
-  world.add(g);
+  world.fixed(g);
   world.addCircleCollider(x, z, r * 1.2);
   return g;
 }
@@ -71,7 +71,7 @@ export function colonnade(world, x1, z1, x2, z2, { count = 10, h = 7, roof = tru
     const by = (base ?? world.heightAt(x1, z1)) + h + 0.9;
     const beam = mesh(new THREE.BoxGeometry(len + 1.5, 0.8, 1.6), mat, (x1 + x2) / 2, by, (z1 + z2) / 2);
     beam.rotation.y = -Math.atan2(z2 - z1, x2 - x1);
-    world.add(beam);
+    world.fixed(beam);
   }
   return pts;
 }
@@ -80,19 +80,18 @@ export function wall(world, x1, z1, x2, z2, { h = 6, t = 1.6, mat = M().limeston
   const len = Math.hypot(x2 - x1, z2 - z1);
   const cx = (x1 + x2) / 2, cz = (z1 + z2) / 2;
   const y = base ?? Math.min(world.heightAt(x1, z1), world.heightAt(x2, z2), world.heightAt(cx, cz)) - 0.5;
-  const geo = new THREE.BoxGeometry(len, h + 0.5, t);
-  const tex = mat.map;
-  const m = mesh(geo, mat.clone(), cx, y + (h + 0.5) / 2, cz);
-  if (tex) { m.material.map = tex.clone(); m.material.map.needsUpdate = true; m.material.map.repeat.set(len / 6, h / 6); }
+  const geo = new THREE.BoxGeometry(len, h + 0.5, t), uv = geo.attributes.uv;
+  for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * len / 6, uv.getY(i) * h / 6);   // a pedra repete a cada 6 m
+  const m = mesh(geo, mat, cx, y + (h + 0.5) / 2, cz);
   const rot = -Math.atan2(z2 - z1, x2 - x1);
   m.rotation.y = rot;
-  world.add(m);
+  world.fixed(m);
   if (crenels) {
     for (let i = 0; i < len / 2.2; i++) {
       const t2 = (i + 0.5) / (len / 2.2);
       const c = mesh(new THREE.BoxGeometry(1.1, 1, t), mat, x1 + (x2 - x1) * t2, y + h + 1, z1 + (z2 - z1) * t2);
       c.rotation.y = rot;
-      world.add(c);
+      world.fixed(c);
     }
   }
   world.addBoxCollider(cx, cz, len, t + 0.4, rot);
@@ -106,7 +105,7 @@ export function steps(world, x, z, { w = 20, count = 8, rise = 0.35, run = 0.7, 
   }
   g.position.set(x, base ?? world.heightAt(x, z), z);
   g.rotation.y = rot;
-  world.add(g);
+  world.fixed(g);
   return g;
 }
 
@@ -118,7 +117,7 @@ export function herodTemple(world, cx, cz, base) {
   const W = 110, D = 140;
   const g = new THREE.Group();
   g.position.set(cx, base, cz);
-  world.add(g);
+  world.fixed(g);
   // Esplanada (Monte do Templo) — plataforma caminhável
   const plat = mesh(new THREE.BoxGeometry(W, platH, D), m.limestoneWarm, 0, platH / 2, 0);
   plat.material = m.limestoneWarm.clone();
@@ -210,7 +209,7 @@ export function theater(world, cx, cz, { radius = 34, rows = 18, rot = 0 } = {})
   for (let i = -4; i <= 4; i++) g.add(mesh(new THREE.CylinderGeometry(0.4, 0.4, 5, 10), m.marble, i * 4.2, 2.5, 11.5));
   g.position.set(cx, y, cz);
   g.rotation.y = rot;
-  world.add(g);
+  world.fixed(g);
   const s = Math.sin(rot), c = Math.cos(rot);
   world.addBoxCollider(cx + s * 14, cz + c * 14, 40, 4, rot);
   return g;
@@ -231,7 +230,7 @@ export function oliveTree(world, x, z, seed = 1) {
   }
   g.position.set(x, world.heightAt(x, z), z);
   g.rotation.y = r() * Math.PI * 2;
-  world.add(g);
+  world.fixed(g);
   world.addCircleCollider(x, z, 0.5);
   return g;
 }
@@ -256,7 +255,7 @@ export function palmTree(world, x, z, seed = 1) {
     g.add(frond);
   }
   g.position.set(x, world.heightAt(x, z), z);
-  world.add(g);
+  world.fixed(g);
   world.addCircleCollider(x, z, 0.4);
   return g;
 }
@@ -266,7 +265,7 @@ export function cypress(world, x, z) {
   g.add(mesh(new THREE.ConeGeometry(0.9, 7, 8), M().leaf, 0, 4, 0));
   g.add(mesh(new THREE.CylinderGeometry(0.15, 0.2, 1, 6), M().bark, 0, 0.5, 0));
   g.position.set(x, world.heightAt(x, z), z);
-  world.add(g);
+  world.fixed(g);
   world.addCircleCollider(x, z, 0.6);
 }
 
@@ -345,7 +344,7 @@ export function cross(world, x, z, h = 4.5) {
   g.add(mesh(new THREE.BoxGeometry(0.3, h, 0.3), materials().darkWood, 0, h / 2, 0));
   g.add(mesh(new THREE.BoxGeometry(2.4, 0.28, 0.28), materials().darkWood, 0, h - 1, 0));
   g.position.set(x, world.heightAt(x, z), z);
-  world.add(g);
+  world.fixed(g);
   world.addCircleCollider(x, z, 0.4);
   return g;
 }
@@ -358,11 +357,11 @@ export function tomb(world, x, z, rot = 0) {
   const door = mesh(new THREE.BoxGeometry(1.4, 1.6, 0.4), new THREE.MeshStandardMaterial({ color: 0x050403 }), 0, 0.8, 3.0);
   g.add(door);
   const stone = mesh(new THREE.CylinderGeometry(1.2, 1.2, 0.45, 24), materials().rock, 0, 1.2, 3.35);
-  stone.rotation.x = Math.PI / 2;
+  stone.rotation.x = Math.PI / 2; stone.userData.moves = true;   // a pedra rola
   g.add(stone);
   g.position.set(x, world.heightAt(x, z), z);
   g.rotation.y = rot;
-  world.add(g);
+  world.fixed(g);
   world.addBoxCollider(x, z, 8, 6, rot);
   return { group: g, stone };
 }
@@ -378,23 +377,25 @@ export function cart(world, x, z, rot = 0) {
   for (let i = 0; i < 4; i++) g.add(mesh(new THREE.SphereGeometry(0.3, 8, 6), materials().mud, -0.7 + i * 0.45, 1.35, 0));
   g.position.set(x, world.heightAt(x, z), z);
   g.rotation.y = rot;
-  world.add(g);
+  world.fixed(g);
   world.addBoxCollider(x, z, 2.4, 1.6, rot);
 }
 
+const dyes = {};
+const dyed = c => dyes[c] ||= Object.assign(materials().cloth(c), { userData: { shared: true } });
 export function marketStall(world, x, z, rot = 0, seed = 1) {
   const r = rng(seed);
   const g = new THREE.Group();
   g.add(mesh(new THREE.BoxGeometry(3, 1, 1.5), materials().wood, 0, 0.5, 0));
   for (const [px, pz] of [[-1.4, -0.7], [1.4, -0.7], [-1.4, 0.7], [1.4, 0.7]]) g.add(mesh(new THREE.CylinderGeometry(0.05, 0.05, 2.6, 5), materials().darkWood, px, 1.3, pz));
-  const awning = mesh(new THREE.BoxGeometry(3.4, 0.05, 2), materials().cloth(PIGMENTS[Math.floor(r() * PIGMENTS.length)]), 0, 2.6, 0);
+  const awning = mesh(new THREE.BoxGeometry(3.4, 0.05, 2), dyed(PIGMENTS[Math.floor(r() * PIGMENTS.length)]), 0, 2.6, 0);
   awning.rotation.x = 0.12;
   g.add(awning);
   const goods = [0xc9a24a, 0x9c3b2b, 0x7a8456, 0xb8743a];
-  for (let i = 0; i < 6; i++) g.add(mesh(new THREE.SphereGeometry(0.16, 6, 5), materials().cloth(goods[i % 4]), -1 + (i % 3) * 0.9, 1.12, i < 3 ? -0.3 : 0.3));
+  for (let i = 0; i < 6; i++) g.add(mesh(new THREE.SphereGeometry(0.16, 6, 5), dyed(goods[i % 4]), -1 + (i % 3) * 0.9, 1.12, i < 3 ? -0.3 : 0.3));
   g.position.set(x, world.heightAt(x, z), z);
   g.rotation.y = rot;
-  world.add(g);
+  world.fixed(g);
   world.addBoxCollider(x, z, 3, 1.6, rot);
 }
 
@@ -491,14 +492,14 @@ export function grassKit({ seed = 5, color = 0x6f7f3a, tip = 0xb8b060 } = {}) {
   return { geo: blade, mat };
 }
 
+const PATCH = 32;
 export function grass(world, count, area, { seed = 5, color, tip, height = 0.55, avoid, minH = 0.4 } = {}) {
   const { geo: blade, mat } = grassKit({ seed, color, tip });
   count = Math.floor(count * (world.grassScale ?? 1));
-  const inst = new THREE.InstancedMesh(blade, mat, Math.max(1, count));
   const r = rng(seed);
   const d = new THREE.Object3D();
   let n = 0;
-  const water = world.water?.level ?? -999;
+  const water = world.water?.level ?? -999, cells = new Map();
   for (let i = 0; i < count * 2 && n < count; i++) {
     const x = area.x + (r() - 0.5) * area.w, z = area.z + (r() - 0.5) * area.d;
     const y = world.heightAt(x, z);
@@ -509,12 +510,16 @@ export function grass(world, count, area, { seed = 5, color, tip, height = 0.55,
     d.rotation.set(0, r() * Math.PI, (r() - 0.5) * 0.3);
     const s = height * (0.5 + r());
     d.scale.set(1 + r(), s, 1);
-    d.updateMatrix();
-    inst.setMatrixAt(n++, d.matrix);
+    d.updateMatrix(); n++;
+    const key = Math.floor(x / PATCH) + '|' + Math.floor(z / PATCH), c = cells.get(key) ?? cells.set(key, []).get(key); c.push(...d.matrix.elements);
   }
-  inst.count = n;
-  inst.receiveShadow = true;
-  world.add(inst);
+  // Canteiros de 32 m: os tufos já saem em ordem aleatória, então de longe basta desenhar uma parte deles
+  const beds = [];
+  for (const list of cells.values()) {
+    const inst = new THREE.InstancedMesh(blade, mat, list.length / 16); inst.instanceMatrix.array.set(list); inst.receiveShadow = true; inst.computeBoundingSphere();
+    world.add(inst); beds.push({ inst, all: inst.count, c: inst.boundingSphere });
+  }
+  const thin = () => { const f = world.focus, K = world.detail ?? 1; if (!f) return; for (const b of beds) { const q = Math.max(0, Math.hypot(b.c.center.x - f.x, b.c.center.z - f.z) - PATCH * 0.7) / K, k = q < 25 ? 1 : q < 105 ? 1 - (q - 25) / 80 : 0; b.inst.count = Math.ceil(b.all * k * k); b.inst.visible = b.inst.count > 0; } };
+  let t = 0; thin(); world.onUpdate(dt => { if ((t -= dt) < 0) { t = 0.2; thin(); } });
   if (!world._grassHook) { world._grassHook = true; world.onUpdate(dt => { grassShared.time.value += dt; }); }
-  return inst;
 }
