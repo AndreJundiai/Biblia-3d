@@ -44,3 +44,32 @@ O menu de pausa troca o nível. Celulares começam no baixo. Se o jogo ficar aba
 - **Caminhos:** A* numa grade preenchida só onde alguém passa, com 1,2 ms por quadro no máximo para a fila.
 - **Mar:** malha densa perto da câmera e larga ao longe.
 - **Carregamento:** GLB com meshopt, texturas WebP, shaders compilados antes de abrir a região.
+
+## Fase 3: antes e depois
+
+Mesma ferramenta e mesmo ponto (a chegada em cada região), num quadro que inclui as sombras. Chamadas de desenho · mil triângulos.
+
+| Região (nível) | Antes | Depois |
+|---|---|---|
+| Jerusalém (Baixa) | 1.317 · 2.288 | 179 · 718 |
+| Éfeso (Baixa) | 1.035 · 1.612 | 171 · 423 |
+| Galileia (Baixa) | 330 · 1.905 | 134 · 457 |
+| Gólgota (Baixa) | 255 · 1.900 | 101 · 219 |
+| Pães e peixes (Baixa) | 155 · 1.287 | 66 · 389 |
+| Antioquia (Baixa) | 435 · 598 | 116 · 224 |
+| Mundo aberto, chegada (Baixa) | 168 · 647 | 146 · 307 |
+| Visão, Nova Jerusalém (Baixa) | 287 · 512, 354 · 451 | 287 · 512, 356 · 469 (sem mudança) |
+| Jerusalém (Alta) | 1.295 · 3.028 | 170 · 947 |
+| Roma (Alta) | 508 · 1.664 | 212 · 449 |
+| Éfeso (Alta) | 1.054 · 1.625 | 186 · 432 |
+
+- Memória temporária no mundo aberto: 638 → 439 KB por quadro. Lógica pura do mundo: 0,80 ms antes e depois.
+- Passe final (tone mapping, sRGB e gradação num só): diferença máxima de 1 em 255 contra os dois passes antigos.
+- Tentado e desfeito: `antialias: false` no canvas. Sem placa de vídeo não deu para provar ganho.
+- `tests/moradores.js` tem um limite de tempo de relógio (12 ms por passo) que falha quando a máquina está ocupada, também na versão anterior.
+
+**FPS e tempo de GPU em aparelho real continuam sem medição.** Para medir: menu de pausa → "Medidor de desempenho", ou `?medidor` no endereço.
+
+Como funciona: `CrowdSet` (Humanoid.js) escolhe a malha de cada pessoa pela distância e não desenha quem está fora da tela;
+`world.fixed()` (World.js) marca o que nunca se move e `world.bake()` junta tudo em lotes por material (Batch.js). Peça que se move
+leva `userData.moves = true`; `grass()` faz canteiros de 32 m que rareiam com a distância.

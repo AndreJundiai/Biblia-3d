@@ -334,7 +334,7 @@ export class CrowdSet {
   constructor(count, detail) {
     this.count = count; this.mesh = new THREE.Group(); this.on = new Uint8Array(count); this.mat = new Float32Array(count * 16);
     for (const k in GRANDES) this['_' + k] = new Float32Array(count * GRANDES[k]);
-    this.filas = MALHA.map((q, i) => { const s = new HumanoidSet(count, q ?? detail); s.mesh.frustumCulled = false; s.mesh.castShadow = i < 3; this.mesh.add(s.mesh); return s; });
+    this.filas = MALHA.map((q, i) => { const s = new HumanoidSet(count, q ?? detail); s.mesh.frustumCulled = false; s.mesh.castShadow = i < 3; s.mesh.count = 0; s.mesh.visible = false; this.mesh.add(s.mesh); return s; });
     this.molde = new HumanoidSet(1, MALHA[2]);
   }
   setLook(i, o) { const m = this.molde; m.setLook(0, o); for (const k of ['robe', 'skin', 'hood', 'gear', 'look']) this['_' + k].set(m[k].array, i * GRANDES[k]); }
