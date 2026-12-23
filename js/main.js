@@ -402,7 +402,7 @@ function renderDiary() {
   const d = $('#diary'); d.classList.toggle('hidden', !ctx.sandbox); if (!ctx.sandbox) return;
   const t = ctx.sandbox.save.tried; d.innerHTML = '';
   const h = document.createElement('h3'); h.textContent = `Diário (${Object.keys(t).length}/${TRY.length})`; d.append(h);
-  const ul = document.createElement('ul'); for (const [k, n] of TRY) { const li = document.createElement('li'); li.textContent = n; if (t[k]) li.className = 'ok'; ul.append(li); } d.append(ul);
+  const ul = document.createElement('ul'); for (const [k, n] of TRY) { const li = document.createElement('li'); li.textContent = n.replace(/\(([A-Z])\)/, (_, c) => `(${input.nome(c.toLowerCase())})`); if (t[k]) li.className = 'ok'; ul.append(li); } d.append(ul);
 }
 mapCanvas.addEventListener('click', e => {
   const r = mapCanvas.getBoundingClientRect();

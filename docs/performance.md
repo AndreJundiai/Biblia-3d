@@ -73,3 +73,12 @@ Mesma ferramenta e mesmo ponto (a chegada em cada região), num quadro que inclu
 Como funciona: `CrowdSet` (Humanoid.js) escolhe a malha de cada pessoa pela distância e não desenha quem está fora da tela;
 `world.fixed()` (World.js) marca o que nunca se move e `world.bake()` junta tudo em lotes por material (Batch.js). Peça que se move
 leva `userData.moves = true`; `grass()` faz canteiros de 32 m que rareiam com a distância.
+
+## Fase 4: rodar em qualquer aparelho
+
+- **Nível automático** (`js/core/Desempenho.js`): escolhe Baixa, Média ou Alta pela placa, memória e núcleos que o navegador informa. A Ultra só entra à mão. O nível só desce sozinho, e o que foi aprendido fica guardado. Quem já tinha escolhido um nível continua com ele.
+- **Resolução automática**: janelas de 2 s; abaixo de 50 FPS baixa até metade, com folga volta a subir. Se descer não ajuda (processador lento, tela travada em 30), devolve a resolução e espera. Pode ser fixada no menu de pausa.
+- **Entrada**: teclado, mouse, toque e controle, trocando na hora para o último usado. Botões do controle: `js/core/Controle.js`.
+- **Falhas**: sem WebGL 2, navegador antigo, arquivo que não carregou e queda da placa de vídeo mostram um aviso (`js/aviso.js`); na queda, o progresso é gravado antes.
+- Testes: `node tests/regulador.mjs` (aparelhos simulados), `tests/controle.js` (controle simulado), `tests/semgl.js`.
+- **Não testado em aparelho real**: controle físico, iPhone, notebook com tela de toque, e se o palpite de nível acerta em cada celular.
