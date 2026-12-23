@@ -96,7 +96,7 @@ export default {
     for (let i = 0; i < rp.count; i++) rp.setY(i, height(rp.getX(i) + 120, rp.getZ(i) + GATE.z) + 0.08);
     road.position.set(120, 0, GATE.z);
     road.receiveShadow = true;
-    world.add(road);
+    world.rua(road, 120, GATE.z, 80, 6);
 
     const crowd = new Crowd(world, { count: 220, area: { x: 115, z: GATE.z, w: 60, d: 18 }, seed: 21, palms: true, guards: 0 });
     let entryDone = depois() || state.isDone('jer_entrada');

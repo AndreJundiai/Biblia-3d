@@ -29,7 +29,8 @@ import { TRY } from './sandbox/content.js';
 import { HALF, SIZE } from './sandbox/geography.js';
 import jundiai from './regions/jundiai.js';
 import { Kairos } from './ui/Kairos.js';
-import { amostra, ligaAmostra, refrescaLajes } from './world/Amostra.js';
+import { amostra, ligaAmostra, refrescaLajes, ambiente, zeraPlacas } from './world/Amostra.js';
+import { vesteMateriais, plantaCapitulo } from './world/Cenario.js';
 import { Medidor } from './ui/Medidor.js';
 import { NIVEIS as LEVELS, Regulador, detectar } from './core/Desempenho.js';
 import { STORY, nextStory } from './sandbox/content.js';
@@ -266,6 +267,8 @@ const ctx = {
 // Compila na mesma condição em que a cena será desenhada (alvo do composer); direto na tela, o Three.js faria outra versão de cada shader.
 // Onde o navegador compila em paralelo, espera sem travar a página.
 let compilando = false;                         // desenhar agora obrigaria a esperar cada shader na hora
+// Cidades de casa romana (reboco pintado e telha) e cidades calçadas; nas aldeias o chão é de terra batida
+const ROMANAS = new Set(['roma', 'efeso', 'corinto', 'filipos', 'atenas', 'antioquia', 'cartas']), CALCADAS = new Set([...ROMANAS, 'jerusalem', 'golgota', 'pentecostes', 'damasco']);
 async function prepararShaders(max = 8000) {
   const antes = renderer.getRenderTarget(); renderer.setRenderTarget(composer.renderTarget2);
   const mats = renderer.compile(scene, camera); renderer.setRenderTarget(antes); if (!mats) return;
@@ -299,7 +302,7 @@ async function loadRegion(id, { white = false } = {}) {
   state.save();
   const at = r.start ? r.start(state, from) : r.spawn;
   world.focus = new THREE.Vector3(at.x, 0, at.z);
-  r.build(ctx); world.bake();
+  monta(r);
   // Garante ponto de nascimento em terra firme
   let { x, z } = at;
   if (r.id === 'terra') [x, z] = world.resolve(x, z, 0.5);
@@ -615,13 +618,19 @@ addEventListener('keydown', e => {
   }
 });
 
+// Monta a região. Fora do mundo aberto (que tem a planta das cidades), marca no chão o pé das paredes
+function monta(r) {
+  vesteMateriais(); zeraPlacas(); world.romano = ROMANAS.has(r.id); r.build(ctx); world.bake();
+  if (r.id !== 'terra') plantaCapitulo(world.pes, CALCADAS.has(r.id));
+  if (!r.env.vision && r.id !== 'jundiai') ambiente(world, env);
+}
 // ------------------------------------------------------------------ Boot
 const people = cast.load().catch(e => console.warn('Modelos do Blender não carregaram; seguindo com as figuras simples.', e));
 (async function boot() {
   // Cena de fundo para a tela título: Galileia ao entardecer
   current = null;
   env.configure({ ...galileia.env, fixedTime: false, time: 0.7 });
-  galileia.build(ctx); world.bake();
+  monta(galileia);
   player.spawn(world, -14, 8, 0);
   player.model.visible = false;
   await prepararShaders();

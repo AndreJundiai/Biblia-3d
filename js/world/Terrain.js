@@ -2,7 +2,8 @@
 // e a mesma função de altura usada pela física do jogador (grounding).
 import * as THREE from 'three';
 import { fbm } from '../core/Noise.js';
-import { textures } from './Materials.js';
+import { textures, pbr } from './Materials.js';
+import { solo } from './Cenario.js';
 
 export function buildTerrain({ size = 400, segments = 200, height, color }) {
   const geo = new THREE.PlaneGeometry(size, size, segments, segments);
@@ -26,9 +27,10 @@ export function buildTerrain({ size = 400, segments = 200, height, color }) {
   geo.computeVertexNormals();
   const tex = textures().ground;
   const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, map: tex });
+  pbr(mat, 'chao', { normal: 0.5 }); solo(mat, size);
   const mesh = new THREE.Mesh(geo, mat);
   mesh.receiveShadow = true;
-  mesh.name = 'terrain';
+  mesh.name = 'terrain'; mesh.userData.calcada = color === palettes.urban;
   return mesh;
 }
 

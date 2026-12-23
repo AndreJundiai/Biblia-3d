@@ -140,7 +140,7 @@ export class Environment {
   }
 
   configure(cfg = {}) {
-    this.look = 0;
+    this.look = 0; this.lookAmb = cfg.ambiente ?? 0.36;
     this.fixedTime = cfg.fixedTime ?? false;
     if (cfg.time !== undefined) this.time = cfg.time;
     this.baseFog = cfg.fog ?? 0.004;
@@ -216,7 +216,7 @@ export class Environment {
     cu.uSunDir.value.copy(this.sunDir);
     cu.uCover.value += ((this.baseCover ?? 0.42) + this.overcast * 0.5 - cu.uCover.value) * Math.min(1, dt * 0.5);
     this.clouds.position.copy(focus);
-    this.scene.environmentIntensity = (this.vision ? 0.15 : lerp(0.22, 0.62, L)) * (1 - dark * 0.8) * (0.35 + 0.65 * day);
+    this.scene.environmentIntensity = (this.vision ? 0.15 : lerp(0.22, this.lookAmb, L)) * (1 - dark * 0.8) * (0.35 + 0.65 * day);
     this.envTimer -= dt;
     if (!this.quiet && (this.pendingEnv || this.envTimer <= 0)) { this.updateEnvMap(this.pendingEnv); this.pendingEnv = false; this.envTimer = 1.5; }
 

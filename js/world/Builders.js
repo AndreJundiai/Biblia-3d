@@ -1,7 +1,8 @@
 // Kit de construção procedural: arquitetura herodiana/romana, vilas galileias, vegetação
 // mediterrânea, barcos e figuras humanas. Cada construtor registra colisores no mundo.
 import * as THREE from 'three';
-import { materials, PIGMENTS, SKIN_TONES } from './Materials.js';
+import { materials, pbr, PIGMENTS, SKIN_TONES } from './Materials.js';
+import { escalaUV, deCasa } from './Cenario.js';
 import { rng } from '../core/Noise.js';
 import { makeFigure } from '../characters/Humanoid.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -18,33 +19,35 @@ function mesh(geo, mat, x = 0, y = 0, z = 0) {
 
 // ---------------------------------------------------------------- Arquitetura
 export function house(world, x, z, { w = 6, d = 6, h = 3.2, mat = M().basalt, rot = 0, roof = true, stairs = true } = {}) {
-  const g = new THREE.Group();
-  const y = world.heightAt(x, z);
-  const body = mesh(new THREE.BoxGeometry(w, h, d), mat, 0, h / 2, 0);
-  g.add(body);
-  // Telhado plano de vigas, ramos e barro (Mc 2:4)
-  if (roof) {
-    const r = mesh(new THREE.BoxGeometry(w + 0.4, 0.35, d + 0.4), M().mud, 0, h + 0.17, 0);
-    g.add(r);
-    const parapet = M().mud;
-    g.add(mesh(new THREE.BoxGeometry(w + 0.4, 0.5, 0.2), parapet, 0, h + 0.6, d / 2 + 0.1));
-    g.add(mesh(new THREE.BoxGeometry(w + 0.4, 0.5, 0.2), parapet, 0, h + 0.6, -d / 2 - 0.1));
+  const g = new THREE.Group(), y = world.heightAt(x, z), n = world.casaN = world.casaN % 30 + 1, m = M(), pele = deCasa(mat, world.romano) ?? mat;
+  // y0: base da peça dentro da casa, para o desgaste seguir a altura certa
+  const P = (w, h, d, x, y0, z, mt = pele) => { const o = mesh(new THREE.BoxGeometry(w, h, d), mt, x, y0 + h / 2, z); if (mt === pele) escalaUV(o.geometry, 3, n, y0); g.add(o); return o; };
+  P(w, h, d, 0, 0, 0);
+  const telha = roof && world.romano && h < 12;
+  if (telha) { // telhado romano de duas águas
+    const a = d / 2 + 0.45, alto = d * 0.2, L = Math.hypot(a, alto), q = Math.atan2(alto, a);
+    for (const s of [1, -1]) { const t = mesh(new THREE.BoxGeometry(w + 0.8, 0.14, L), tijolo(), 0, h + alto / 2 + 0.05, s * a / 2); t.rotation.x = s * q; escalaUV(t.geometry, 2.4); g.add(t); }
+    for (const s of [-1, 1]) { const f = new THREE.BufferGeometry(), X = s * (w / 2 - 0.02), D = d / 2, H = alto * D / a; f.setAttribute('position', new THREE.Float32BufferAttribute([X, h, s * D, X, h, -s * D, X, h + H, 0], 3)); f.setAttribute('uv', new THREE.Float32BufferAttribute([n * 32 + 1, h / 3, n * 32 + 1 + d / 3, h / 3, n * 32 + 1 + d / 6, (h + H) / 3], 2)); f.computeVertexNormals(); g.add(mesh(f, pele)); }
+  } else if (roof) { // telhado plano de vigas, ramos e barro (Mc 2:4), com parapeito (Dt 22:8)
+    P(w + 0.3, 0.22, d + 0.3, 0, h, 0, m.mud);
+    for (const s of [1, -1]) { P(w + 0.12, 0.55, 0.24, 0, h + 0.2, s * d / 2); P(0.24, 0.55, d - 0.12, s * w / 2, h + 0.2, 0); }
+    for (let i = 0, k = Math.max(3, Math.round(w / 0.9)); i < k; i++) P(0.14, 0.14, 0.42, -w / 2 + (i + 0.5) * w / k, h - 0.3, d / 2 + 0.12, m.darkWood);
   }
-  // Porta
-  const door = mesh(new THREE.BoxGeometry(1.1, 2, 0.1), M().darkWood, 0, 1, d / 2 + 0.03);
-  g.add(door);
+  // Porta com batentes e verga; janelas pequenas e altas, com moldura
+  P(1.1, 2, 0.1, 0, 0, d / 2 + 0.03, m.darkWood); P(1.5, 0.2, 0.26, 0, 2, d / 2 + 0.04, m.wood); for (const s of [-1, 1]) P(0.13, 2, 0.2, s * 0.62, 0, d / 2 + 0.03, m.wood);
+  const janela = (lx, ly, lz, lado) => { const [a, b] = lado ? [0.08, 0.55] : [0.55, 0.08], [c, e] = lado ? [0.16, 0.75] : [0.75, 0.16]; P(a, 0.65, b, lx, ly, lz, vao()); P(c, 0.1, e, lx, ly + 0.65, lz, m.wood); P(c, 0.08, e, lx, ly - 0.08, lz, m.wood); };
+  for (let k = 0; k * 2.9 + 2.6 < h; k++) { const a = k * 2.9 + 1.45; if (w > 4.6) for (const s of [-1, 1]) if (k || (n + s) % 3) janela(s * w * 0.31, a, d / 2 + 0.01, 0); if (k) janela(0, a, d / 2 + 0.01, 0); if (n % 2) janela(w / 2 + 0.01, a, -d * 0.18, 1); if (n % 3) janela(-w / 2 - 0.01, a, d * 0.12, 1); }
   // Escada externa para o terraço
-  if (stairs) {
-    for (let i = 0; i < 6; i++) {
-      g.add(mesh(new THREE.BoxGeometry(0.9, (i + 1) * h / 6, 0.5), mat, w / 2 + 0.45, (i + 1) * h / 12, d / 2 - 0.5 - i * 0.5));
-    }
-  }
+  if (stairs) for (let i = 0; i < 6; i++) P(0.9, (i + 1) * h / 6, 0.5, w / 2 + 0.45, 0, d / 2 - 0.5 - i * 0.5);
   g.position.set(x, y - 0.1, z);
   g.rotation.y = rot;
-  world.fixed(g);
+  world.fixed(g); world.pes.push({ x, z, w, d, rot, casa: true });
   world.addBoxCollider(x, z, w + (stairs ? 1.8 : 0), d, rot, h + 0.8);
   return g;
 }
+let _telha, _vao;
+const tijolo = () => _telha ||= (() => { const t = pbr(new THREE.MeshStandardMaterial({ color: 0xa85a38, roughness: 0.9 }), 'telha', { color: 0xffffff }); t.userData.shared = true; return t; })();
+const vao = () => _vao ||= Object.assign(new THREE.MeshStandardMaterial({ color: 0x0d0906, roughness: 1 }), { userData: { shared: true } });
 
 export function column(world, x, z, { h = 7, r = 0.45, mat = M().marble, base } = {}) {
   const y = base ?? world.heightAt(x, z);
@@ -54,7 +57,7 @@ export function column(world, x, z, { h = 7, r = 0.45, mat = M().marble, base } 
   g.add(mesh(new THREE.BoxGeometry(r * 2.5, 0.35, r * 2.5), mat, 0, h + 0.45, 0));
   g.position.set(x, y, z);
   world.fixed(g);
-  world.addCircleCollider(x, z, r * 1.2);
+  world.addCircleCollider(x, z, r * 1.2); world.pes.push({ x, z, w: r * 2.6, d: r * 2.6, rot: 0 });
   return g;
 }
 
@@ -73,6 +76,7 @@ export function colonnade(world, x1, z1, x2, z2, { count = 10, h = 7, roof = tru
     beam.rotation.y = -Math.atan2(z2 - z1, x2 - x1);
     world.fixed(beam);
   }
+  world.pes.push({ x: (x1 + x2) / 2, z: (z1 + z2) / 2, w: Math.hypot(x2 - x1, z2 - z1) + 4, d: 6, rot: -Math.atan2(z2 - z1, x2 - x1), piso: true });
   return pts;
 }
 
@@ -82,10 +86,11 @@ export function wall(world, x1, z1, x2, z2, { h = 6, t = 1.6, mat = M().limeston
   const y = base ?? Math.min(world.heightAt(x1, z1), world.heightAt(x2, z2), world.heightAt(cx, cz)) - 0.5;
   const geo = new THREE.BoxGeometry(len, h + 0.5, t), uv = geo.attributes.uv;
   for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * len / 6, uv.getY(i) * h / 6);   // a pedra repete a cada 6 m
+  geo.userData.uv = true;
   const m = mesh(geo, mat, cx, y + (h + 0.5) / 2, cz);
   const rot = -Math.atan2(z2 - z1, x2 - x1);
   m.rotation.y = rot;
-  world.fixed(m);
+  world.fixed(m); world.pes.push({ x: cx, z: cz, w: len, d: t, rot });
   if (crenels) {
     for (let i = 0; i < len / 2.2; i++) {
       const t2 = (i + 0.5) / (len / 2.2);
@@ -120,9 +125,6 @@ export function herodTemple(world, cx, cz, base) {
   world.fixed(g);
   // Esplanada (Monte do Templo) — plataforma caminhável
   const plat = mesh(new THREE.BoxGeometry(W, platH, D), m.limestoneWarm, 0, platH / 2, 0);
-  plat.material = m.limestoneWarm.clone();
-  plat.material.map = m.limestoneWarm.map.clone(); plat.material.map.needsUpdate = true;
-  plat.material.map.repeat.set(12, 1.5);
   g.add(plat);
   world.addPlatform(cx, cz, W, D, base + platH);
   const top = base + platH;

@@ -39,7 +39,7 @@ export default {
     road.rotation.x = -Math.PI / 2;
     road.position.set(0, 2.06, ROAD_Z);
     road.receiveShadow = true;
-    world.add(road);
+    world.rua(road, 0, ROAD_Z, 380, 5);
     for (let x = -170; x < 80; x += 40) {
       const mile = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.4, 1.8, 10), materials().limestone);
       mile.position.set(x, 2.9, ROAD_Z + 3.6);

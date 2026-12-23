@@ -76,7 +76,7 @@ export default {
     via.position.set(10, 0, 0);
     via.position.y = 2.04;
     via.receiveShadow = true;
-    world.add(via);
+    world.rua(via, 10, 0, 330, 8);
 
     // Templos do Fórum: Saturno, Castor e Pólux, Divino Júlio, Concórdia
     romanTemple(world, -70, -26, { rot: 0 });

@@ -51,7 +51,7 @@ export default {
     street.rotation.x = -Math.PI / 2;
     street.position.set(45, 3.05, 0);
     street.receiveShadow = true;
-    world.add(street);
+    world.rua(street, 45, 0, 190, 9);
     colonnade(world, -40, -6, 130, -6, { count: 24, h: 6, roof: false });
     colonnade(world, -40, 6, 130, 6, { count: 24, h: 6, roof: false });
     // Teatro na encosta do monte Pion

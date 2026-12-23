@@ -209,7 +209,7 @@ export function materials() {
     iron: std({ color: 0x777b80, metalness: 0.85, roughness: 0.45 }),
     leaf: std({ color: 0x5f6f45, roughness: 0.9 }),
     olive: std({ color: 0x7d8a67, roughness: 0.9 }),
-    bark: std({ color: 0x5a4a3a, roughness: 1 }),
+    bark: std({ color: 0x80694f, roughness: 1 }),
     palm: std({ color: 0x4f6b2f, roughness: 0.85, side: THREE.DoubleSide }),
     rock: std({ color: 0x8e8270, roughness: 1 }),
     darkRock: std({ color: 0x4a4540, roughness: 1 }),

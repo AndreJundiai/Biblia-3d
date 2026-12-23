@@ -2,6 +2,9 @@
 // (caixas giradas, círculos, plataformas e rampas), função de altura e interativos.
 // Ao trocar de região, tudo é descartado e a GPU é liberada (streaming manual por célula).
 import * as THREE from 'three';
+import { materials } from './Materials.js';
+import { escalaUV } from './Cenario.js';
+import { placaVelha } from './Amostra.js';
 import { bake } from './Batch.js';
 
 const HASH = 12;
@@ -27,7 +30,7 @@ export class World {
       }
     });
     this.root.clear();
-    this.still = [];
+    this.still = []; this.pes = []; this.casaN = 0;
     this.colliders = new Map(); // hash espacial: célula -> colisores que a tocam
     this.platforms = [];
     this.ramps = [];
@@ -41,9 +44,13 @@ export class World {
     this._grassHook = false;
   }
 
-  add(obj) { this.root.add(obj); return obj; }
+  // Caixas de alvenaria montadas à mão ganham textura em escala real
+  medir(obj) { const M = materials(); obj.traverse(o => { const m = o.material; if (o.isMesh && !o.isInstancedMesh && (m === M.limestone || m === M.limestoneWarm || m === M.marble || m === M.plaster || m === M.basalt || m === M.mud)) escalaUV(o.geometry, 4); }); }
+  add(obj) { this.medir(obj); this.root.add(obj); return obj; }
   // Peça que nunca se move: vira parte de um lote em bake(), no fim da montagem da região
-  fixed(obj) { this.root.add(obj); this.still.push(obj); return obj; }
+  fixed(obj) { this.medir(obj); this.root.add(obj); this.still.push(obj); return obj; }
+  // Rua: a placa vale para o visual antigo; no novo ela vira calçamento no terreno
+  rua(m, x, z, w, d, rot = 0) { this.pes.push({ x, z, w, d, rot, rua: true }); return this.add(placaVelha(m)); }
   bake() { bake(this.still, o => this.add(o)); this.still = []; }
   onUpdate(fn) { this.updaters.push(fn); return fn; }
   removeUpdate(fn) { this.updaters = this.updaters.filter(f => f !== fn); }
