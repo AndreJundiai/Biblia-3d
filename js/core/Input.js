@@ -12,7 +12,7 @@ export class Input {
     this.lockable = 'requestPointerLock' in canvas; // vira false se o navegador/moldura recusar
     this.lastLook = 0;
     this.joy = { x: 0, y: 0, active: false };
-    this.touchRun = false;
+    this.touchRun = false; this.touchCrouch = false;
     this.enabled = true;
 
     window.addEventListener('keydown', e => {
@@ -102,6 +102,8 @@ export class Input {
     }
     const run = document.getElementById('touch-run');
     run.addEventListener('touchstart', e => { this.touchRun = !this.touchRun; run.classList.toggle('on', this.touchRun); e.preventDefault(); }, { passive: false });
+    const low = document.getElementById('touch-crouch');
+    low.addEventListener('touchstart', e => { this.touchCrouch = !this.touchCrouch; low.classList.toggle('on', this.touchCrouch); e.preventDefault(); }, { passive: false });
   }
 
   down(k) { return this.enabled && this.keys.has(k); }
@@ -122,7 +124,7 @@ export class Input {
   }
 
   running() { return this.down('shift') || this.touchRun; }
-  crouching() { return this.down('control') || this.down('c'); }
+  crouching() { return this.down('control') || this.down('c') || (this.enabled && this.touchCrouch); }
 
   endFrame() {
     this.pressed.clear();

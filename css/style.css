@@ -165,7 +165,8 @@ kbd { font-family: inherit; color: var(--gold); border: 1px solid var(--gold-dim
 
 /* Celular */
 #touch button { position: absolute; pointer-events: auto; width: 62px; height: 62px; border-radius: 50%; font-size: .74rem; padding: 0; user-select: none; -webkit-user-select: none; touch-action: none; }
-#touch-interact { right: 22px; bottom: 96px; } #touch-attack { right: 94px; bottom: 72px; } #touch-jump { right: 22px; bottom: 24px; } #touch-run { right: 166px; bottom: 24px; } #touch-run.on { border-color: var(--gold); background: rgba(150,105,35,.85); }
+#touch-interact { right: 22px; bottom: 96px; } #touch-attack { right: 94px; bottom: 72px; } #touch-jump { right: 22px; bottom: 24px; } #touch-run { right: 166px; bottom: 24px; } #touch-crouch { right: 166px; bottom: 96px; } #touch-quit { right: 238px; bottom: 24px; display: none; } .has-job #touch-quit { display: block; }
+#touch-crouch.on, #touch-run.on { border-color: var(--gold); background: rgba(150,105,35,.85); }
 #touch-mount { right: 22px; bottom: 168px; } #touch-call { right: 94px; bottom: 144px; }
 #touch-cam { right: 94px; bottom: 216px; display: none; } .driving #touch-cam { display: block; }
 #touch-attack, #touch-mount, #touch-call { display: none; } .open-world #touch-attack, .open-world #touch-mount, .open-world #touch-call { display: block; }
@@ -196,3 +197,4 @@ kbd { font-family: inherit; color: var(--gold); border: 1px solid var(--gold-dim
 /* Celular deitado: o título inteiro cabe na tela, sem a lista de teclas */
 @media (pointer: coarse) { .controls-help { display: none; } }
 @media (pointer: coarse) and (max-height: 480px) { #title-screen h1 { font-size: 2.6rem; margin: .05em 0; } #title-screen .tagline { margin: .3em auto .7em; font-size: .95rem; } #title-screen .menu button { padding: .45em 1em; } }
+#medidor { position: fixed; z-index: 60; right: 8px; bottom: 50%; padding: .5em .7em; background: rgba(8,14,20,.82); color: #cfe9ff; font: 12px/1.45 ui-monospace, monospace; white-space: pre; border-radius: 6px; pointer-events: none; } #medidor.hidden { display: none; }

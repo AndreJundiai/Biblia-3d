@@ -42,7 +42,7 @@ export class Sandbox {
     ctx.player.speedMul = this.save.sandals ? 1.12 : 1;
     this.world.onUpdate((dt, t) => this.update(dt, t));
   }
-  destroy() { const p = this.ctx.player; p.onStrike = p.onStep = p.onHoof = p.onWheel = p.onCrash = null; p.speedMul = 1; wet.value = wetness.value = 0; p.pose = undefined; this.persist(); this.hud.destroy(); document.getElementById('mini').classList.add('hidden'); }
+  destroy() { document.body.classList.remove('has-job'); const p = this.ctx.player; p.onStrike = p.onStep = p.onHoof = p.onWheel = p.onCrash = null; p.speedMul = 1; wet.value = wetness.value = 0; p.pose = undefined; this.persist(); this.hud.destroy(); document.getElementById('mini').classList.add('hidden'); }
   persist() { const p = this.ctx.player, s = this.save; s.health = Math.max(20, this.health); s.time = this.ctx.env.time; s.cart = this.traffic?.save(); if (!p.mount?.race) s.pos = [p.pos.x, p.pos.z, p.heading]; }
   get stars() { return Math.min(5, Math.ceil(this.heat - 0.001)); }
 
@@ -342,9 +342,9 @@ export class Sandbox {
   }
 
   // ---- Trabalhos: um de cada vez; X desiste
-  startJob(j) { j.targets ??= []; j.animals ??= []; j.things = []; this.job = j; this.ctx.audio.sfx?.('start'); this.ctx.refresh(); }
+  startJob(j) { j.targets ??= []; j.animals ??= []; j.things = []; this.job = j; document.body.classList.add('has-job'); this.ctx.audio.sfx?.('start'); this.ctx.refresh(); }
   endJob(ok, reward = 0, msg = '') {
-    const j = this.job; if (!j) return; this.job = null; j.cleanup?.(ok); for (const o of j.things) this.world.root.remove(o); document.getElementById('mini').classList.add('hidden');
+    const j = this.job; if (!j) return; this.job = null; document.body.classList.remove('has-job'); j.cleanup?.(ok); for (const o of j.things) this.world.root.remove(o); document.getElementById('mini').classList.add('hidden');
     if (ok) { this.money(reward); this.tried(j.id); this.save.done[j.id] = (this.save.done[j.id] || 0) + 1; this.ctx.audio.chord([0, 4, 7, 12], 0.25); this.ctx.banner?.(msg || 'Trabalho feito', reward ? `+${dn(reward)}` : ''); }
     else this.ctx.banner?.(msg || 'Não foi desta vez', 'Você pode tentar de novo quando quiser');
     this.state.save(); this.ctx.refresh();
@@ -432,7 +432,7 @@ export class Sandbox {
     if (!all) { for (const c of this.crowds) if (!c.asleep) for (let i = 0; i < c.count; i++) if (c.state[i] < STATE.DOWN && ((this.stars && c.kind[i] === 1) || (c.kind[i] === 3 && c.state[i] === STATE.CHASE))) out.push({ x: c.px[i], z: c.pz[i], dot: '#ff4a34' }); for (const r of this.riders) out.push({ x: r.h.pos.x, z: r.h.pos.z, dot: '#ff4a34', size: 5.5 }); }
     return out;
   }
-  objective() { if (this.job) return this.job.title + '  ·  X desiste'; const n = this.story(); return n ? `${n.title}: ${n.motivo} (${n.hint})` : 'A história terminou. O mundo continua aberto.'; }
+  objective() { if (this.job) return this.job.title + (this.ctx.input.isTouch ? '' : '  ·  X desiste'); const n = this.story(); return n ? `${n.title}: ${n.motivo} (${n.hint})` : 'A história terminou. O mundo continua aberto.'; }
 
   // ================================================================ Laço
   update(dt, t) {

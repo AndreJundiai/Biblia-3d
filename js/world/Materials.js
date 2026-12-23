@@ -22,15 +22,26 @@ function load(name, kind) {
     }, undefined, () => ok(null));
   });
 }
-// glb: UV de arquivo glTF (V para baixo); as texturas repetem, então basta espelhar o relevo
-export function pbr(m, name, { normal = 1, color, outdoor = true } = {}) {
-  Promise.all(['cor', 'nrm', 'orm'].map(k => load(name, k))).then(([c, n, o]) => {
-    if (!c) return;
-    m.map = c; if (color !== undefined) m.color.set(color);
-    if (n && anisotropy.value > 1) { m.normalMap = n; m.normalScale.set(normal, normal); }
-    if (o && anisotropy.value > 1) { m.roughnessMap = o; m.roughness = 1; m.aoMap = o; m.aoMapIntensity = 0.9; }
+// Relevo e rugosidade só a partir do nível médio; no baixo nem são baixados.
+const ligados = [];
+function vestir(e) {
+  const rico = anisotropy.value > 1; if (e.liga === rico) return; e.liga = rico;
+  Promise.all((rico ? ['cor', 'nrm', 'orm'] : ['cor']).map(k => load(e.name, k))).then(([c, n, o]) => {
+    if (!c || e.liga !== rico) return; const { m } = e;
+    m.map = c; if (e.color !== undefined) m.color.set(e.color);
+    if (rico) { e.antes ??= m.roughness; if (n) { m.normalMap = n; m.normalScale.set(e.normal, e.normal); } if (o) { m.roughnessMap = m.aoMap = o; m.roughness = 1; m.aoMapIntensity = 0.9; } }
+    else if (m.normalMap || m.roughnessMap) { m.normalMap = m.roughnessMap = m.aoMap = null; m.roughness = e.antes; }
     m.needsUpdate = true;
   });
+}
+// Chamada ao trocar de nível: liga ou desliga os mapas sem precisar recarregar o jogo
+export function refreshTextures() {
+  for (const k in loaded) loaded[k].then(t => { if (t && t.anisotropy !== anisotropy.value) { t.anisotropy = anisotropy.value; t.needsUpdate = true; } });
+  ligados.forEach(vestir);
+}
+// glb: UV de arquivo glTF (V para baixo); as texturas repetem, então basta espelhar o relevo
+export function pbr(m, name, { normal = 1, color, outdoor = true } = {}) {
+  const e = { m, name, normal, color, liga: null }; ligados.push(e); vestir(e);
   if (outdoor) soak(m);
   return m;
 }

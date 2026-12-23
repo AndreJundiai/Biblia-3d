@@ -9,7 +9,7 @@ import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
 import { SMAAPass } from 'three/addons/postprocessing/SMAAPass.js';
 import { Rain } from './world/Rain.js';
-import { anisotropy } from './world/Materials.js';
+import { anisotropy, refreshTextures } from './world/Materials.js';
 import { GameState } from './core/GameState.js';
 import { Input } from './core/Input.js';
 import { Environment } from './world/Environment.js';
@@ -30,6 +30,7 @@ import { TRY } from './sandbox/content.js';
 import { HALF, SIZE } from './sandbox/geography.js';
 import jundiai from './regions/jundiai.js';
 import { Kairos } from './ui/Kairos.js';
+import { Medidor } from './ui/Medidor.js';
 import { STORY, nextStory } from './sandbox/content.js';
 import belem from './regions/belem.js';
 import galileia from './regions/galileia.js';
@@ -103,7 +104,7 @@ function applyQuality() {
   renderer.setPixelRatio(Math.min(devicePixelRatio, q.scale));
   renderer.shadowMap.enabled = true;
   env.sun.shadow.mapSize.set(q.shadow, q.shadow);
-  world.grassScale = q.grass; world.detail = q.detail; world.lights = q.lights; world.farPeople = quality === 'baixa' ? 0.45 : 0.36; /* de perto entram os modelos do Blender */ cast.max = AMOUNT[quality]; anisotropy.value = Math.min(q.aniso, renderer.capabilities.getMaxAnisotropy());
+  world.grassScale = q.grass; world.detail = q.detail; world.lights = q.lights; world.farPeople = quality === 'baixa' ? 0.45 : 0.36; /* de perto entram os modelos do Blender */ cast.max = AMOUNT[quality]; anisotropy.value = Math.min(q.aniso, renderer.capabilities.getMaxAnisotropy()); refreshTextures();
   grade.uniforms.uGrain.value = q.grain; bloom.enabled = q.bloom > 0;
   for (const t of [composer.renderTarget1, composer.renderTarget2]) if (t.samples !== q.msaa) { t.samples = q.msaa; t.dispose(); }
   if (q.ao && !ao) {
@@ -117,7 +118,9 @@ function applyQuality() {
   document.getElementById('quality-label').textContent = q.label;
   resize();
 }
+let parado = 0;                                // quadros já desenhados com o jogo em pausa
 function resize() {
+  parado = 0;
   const w = innerWidth, h = innerHeight;
   renderer.setSize(w, h, false);
   composer.setPixelRatio(renderer.getPixelRatio());
@@ -127,6 +130,7 @@ function resize() {
   camera.updateProjectionMatrix();
 }
 addEventListener('resize', resize);
+const medidor = new Medidor(renderer, () => QUALITY[quality].label);
 
 // ------------------------------------------------------------------ Sistemas
 const state = new GameState();
@@ -211,6 +215,8 @@ const ctx = {
   enterChapter: id => loadRegion(id),
   busy: () => dialogue.active || loading || busyCount > 0,
   say: async lines => {
+    // Uma fala que chega durante a pausa espera o jogador voltar
+    if (paused && ui.title.classList.contains('hidden')) { const onde = current; while (paused) await sleep(100); if (current !== onde) return; }
     player.frozen = true;
     if (lines.some(l => l.choices)) input.release();
     busyCount++;
@@ -394,6 +400,7 @@ ui.pause.querySelectorAll('button[data-action]').forEach(b => b.addEventListener
   if (a === 'resume') { closePanels(); input.lock(); }
   if (a === 'hub') { closePanels(); if (current?.id === 'jundiai') state.complete('jun_sinal'); if (current?.id !== 'terra') loadRegion('terra'); }
   if (a === 'quality') { quality = LEVELS[(LEVELS.indexOf(quality) + 1) % LEVELS.length]; store.set('testemunha-quality', quality); applyQuality(); bloom.strength = current?.bloom ?? QUALITY[quality].bloom; bloom.enabled = bloom.strength > 0; toast('Qualidade ' + QUALITY[quality].label.toLowerCase() + '. Capim e multidão mudam na próxima vez que você entrar.'); }
+  if (a === 'medidor') { $('#medidor-label').textContent = medidor.alterna() ? 'Ligado' : 'Desligado'; }
   if (a === 'audio') { $('#audio-label').textContent = audio.toggle() ? 'Ligado' : 'Desligado'; }
   if (a === 'title') { closePanels(); showTitle(); }
   if (a === 'reset') {
@@ -496,6 +503,7 @@ function frame() {
 function tick(fixed) {
   const raw = fixed ?? clock.getDelta();
   let dt = Math.min(raw, 1 / 20);
+  if (!fixed) medidor.inicio(raw);
   if (!fixed && !paused && !loading) autoQuality(raw);
   if (slow > 0) { slow -= dt; dt *= 0.12; } // pausa curta no impacto
   humanTime.value += dt;
@@ -545,8 +553,10 @@ function tick(fixed) {
   }
   input.endFrame();
   grade.uniforms.uTime.value = elapsed % 100;
-  if (!fixed) { renderer.shadowMap.autoUpdate = quality !== 'baixa'; if (quality === 'baixa' && (shadowTick ^= 1)) renderer.shadowMap.needsUpdate = true;   // no nível baixo, sombras a cada dois quadros
-    meter?.push(raw); composer.writeBuffer = composer.renderTarget1; composer.readBuffer = composer.renderTarget2; composer.render(dt); }   // a cena sempre no alvo que tem profundidade
+  // Em pausa a imagem não muda: desenha três quadros e para
+  parado = paused && !loading && ui.title.classList.contains('hidden') ? parado + 1 : 0;
+  if (!fixed && parado <= 3) { medidor.antes(); renderer.shadowMap.autoUpdate = quality !== 'baixa'; if (quality === 'baixa' && (shadowTick ^= 1)) renderer.shadowMap.needsUpdate = true;   // no nível baixo, sombras a cada dois quadros
+    meter?.push(raw); composer.writeBuffer = composer.renderTarget1; composer.readBuffer = composer.renderTarget2; composer.render(dt); medidor.depois(); }   // a cena sempre no alvo que tem profundidade
 }
 
 // Jogo minimizado ou aba escondida: grava e cala o som
@@ -585,4 +595,6 @@ const people = cast.load().catch(e => console.warn('Modelos do Blender não carr
   if (q && REGION_BY_ID[q]) { state.load(); state.unlockRegion(q); startGame(); loadRegion(q); }
 })();
 
-window.__game = { cast, medir, turbo: n => { turbo = n; env.quiet = n > 0; }, renderer, input, dialogue, state, world, player, env, ctx, loadRegion, REGIONS, start: id => { startGame(); return loadRegion(id); } };
+if (new URLSearchParams(location.search).has('medidor')) { medidor.alterna(true); $('#medidor-label').textContent = 'Ligado'; }
+
+window.__game = { cast, medir, medidor, turbo: n => { turbo = n; env.quiet = n > 0; }, renderer, input, dialogue, state, world, player, env, ctx, loadRegion, REGIONS, start: id => { startGame(); return loadRegion(id); } };
