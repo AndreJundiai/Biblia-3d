@@ -192,3 +192,7 @@ kbd { font-family: inherit; color: var(--gold); border: 1px solid var(--gold-dim
 .k-time li { display: grid; grid-template-columns: 8.5em 1fr; gap: .8rem; padding: .35em 0 .35em .9em; border-left: 2px solid #2a4356; } .k-time li.on { border-color: #ffd98a; } .k-scroll { overflow-x: auto; } .k-body table { border-collapse: collapse; font-size: .9rem; min-width: 640px; } .k-body th, .k-body td { text-align: left; padding: .4em .6em; border-bottom: 1px solid #1f3140; font-weight: normal; vertical-align: top; } .k-body th { color: #9fe3ff; } .k-body td:not(:last-child) { white-space: nowrap; }
 .k-attr li { display: grid; grid-template-columns: 2.4em 12em 1fr; align-items: baseline; gap: .5rem; padding: .3em 0; } .k-attr b { font-size: 1.35rem; } .k-attr em { color: #93a7b5; font-style: normal; font-size: .88rem; }
 @media (max-width: 700px) { .k-camp li { grid-template-columns: 1fr; gap: 0; } .k-attr li { grid-template-columns: 2.2em 1fr; } .k-attr em { grid-column: 2; } #kairos { height: 94vh; border-radius: 14px; } }
+
+/* Celular deitado: o título inteiro cabe na tela, sem a lista de teclas */
+@media (pointer: coarse) { .controls-help { display: none; } }
+@media (pointer: coarse) and (max-height: 480px) { #title-screen h1 { font-size: 2.6rem; margin: .05em 0; } #title-screen .tagline { margin: .3em auto .7em; font-size: .95rem; } #title-screen .menu button { padding: .45em 1em; } }

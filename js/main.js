@@ -520,7 +520,7 @@ function tick(fixed) {
       if (!ctx.busy()) {
         const it = world.nearestInteractable(player.pos) || ctx.sandbox?.extra();
         if (it) {
-          ui.prompt.innerHTML = `<kbd>${input.isTouch ? 'Toque E' : 'E'}</kbd>`;
+          ui.prompt.innerHTML = `<kbd>${input.isTouch ? 'Agir' : 'E'}</kbd>`;
           ui.prompt.appendChild(document.createTextNode(it.label));
           ui.prompt.classList.remove('hidden');
           if (input.hit('e')) { ui.prompt.classList.add('hidden'); Promise.resolve(it.action()).then(refreshHUD); }
@@ -548,6 +548,12 @@ function tick(fixed) {
   if (!fixed) { renderer.shadowMap.autoUpdate = quality !== 'baixa'; if (quality === 'baixa' && (shadowTick ^= 1)) renderer.shadowMap.needsUpdate = true;   // no nível baixo, sombras a cada dois quadros
     meter?.push(raw); composer.writeBuffer = composer.renderTarget1; composer.readBuffer = composer.renderTarget2; composer.render(dt); }   // a cena sempre no alvo que tem profundidade
 }
+
+// Jogo minimizado ou aba escondida: grava e cala o som
+document.addEventListener('visibilitychange', () => {
+  if (!audio.ctx) return;
+  if (document.hidden) { state.save(); audio.ctx.suspend(); } else audio.ctx.resume();
+});
 
 // Escape também fecha painéis quando o input do jogo está desabilitado
 addEventListener('keydown', e => {

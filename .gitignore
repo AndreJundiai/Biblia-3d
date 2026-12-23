@@ -5,3 +5,10 @@ blender/_bruto/
 blender/scripts/__pycache__/
 tools/**/__pycache__/
 *.blend1
+android/_obra/
+android/_cache/
+*.apk
+*.idsig
+*.p12
+*.jks
+*.keystore

@@ -65,6 +65,10 @@ Jesus é representado como uma presença luminosa, sem rosto detalhado.
 
 Não há etapa de build: Three.js r170 está em `js/vendor/` (licença MIT), então o site funciona offline.
 
+## Aplicativo Android (APK)
+
+`android/` tem um app pequeno que leva o jogo inteiro dentro dele e funciona sem internet. Como gerar e atualizar: [docs/android.md](docs/android.md).
+
 ## Rodar localmente
 
 ```bash
