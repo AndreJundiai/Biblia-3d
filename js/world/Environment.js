@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { Sky } from 'three/addons/objects/Sky.js';
 import { clamp, lerp, smoothstep } from '../core/Noise.js';
 
-const NIGHT = new THREE.Color(0x0d1220), DUSK = new THREE.Color(0xd98a55), STORM = new THREE.Color(0x3a3a40), MOON = new THREE.Vector3(-40, 80, 30);
+const NIGHT = new THREE.Color(0x0d1220), DUSK = new THREE.Color(0xd98a55), STORM = new THREE.Color(0x3a3a40), HAZE = new THREE.Color(0xc3cbd0), BOUNCE = new THREE.Color(0x6b5a3f), BOUNCE2 = new THREE.Color(0xa88d66), MOON = new THREE.Vector3(-40, 80, 30);
 const LATITUDE = 31.8 * Math.PI / 180;
 
 export class Environment {
@@ -16,7 +16,7 @@ export class Environment {
     this.fixedTime = false;
     this.overcast = 0;         // 0..1 (escurecimento, tempestade)
     this.darkness = 0;         // trevas ao meio-dia (Mt 27:45)
-    this.sunDir = new THREE.Vector3();
+    this.sunDir = new THREE.Vector3(); this._haze = new THREE.Color(); this.look = 0;
 
     this.sky = new Sky();
     this.sky.scale.setScalar(4500);
@@ -25,6 +25,9 @@ export class Environment {
     u.rayleigh.value = 1.4;
     u.mieCoefficient.value = 0.006;
     u.mieDirectionalG.value = 0.85;
+    // uLook: céu menos estourado e mais azul (0 = céu original)
+    u.uLook = { value: 0 };
+    this.sky.material.fragmentShader = this.sky.material.fragmentShader.replace('void main() {', 'uniform float uLook;\nvoid main() {').replace('gl_FragColor = vec4( retColor, 1.0 );', `float cimo = smoothstep(-.02, .55, direction.y); retColor *= mix(vec3(1.), mix(vec3(.62, .68, .74), vec3(.26, .42, .70), cimo), uLook); gl_FragColor = vec4( retColor, 1.0 );`);
     scene.add(this.sky);
 
     // Reflexos: mapa de ambiente (PMREM) gerado a partir do próprio céu, recalculado
@@ -137,6 +140,7 @@ export class Environment {
   }
 
   configure(cfg = {}) {
+    this.look = 0;
     this.fixedTime = cfg.fixedTime ?? false;
     if (cfg.time !== undefined) this.time = cfg.time;
     this.baseFog = cfg.fog ?? 0.004;
@@ -179,16 +183,18 @@ export class Environment {
     const dusk = smoothstep(0.35, 0.0, Math.abs(Math.sin(alt))) * smoothstep(-0.2, 0.05, Math.sin(alt));
     const dark = clamp(this.overcast * 0.7 + this.darkness, 0, 1);
 
+    const L = this.vision ? 0 : this.look ?? 0;                      // luz da amostra (js/world/Amostra.js), 0 fora dela
+    if (Math.abs(L - (this.lookEnv ?? 0)) > 0.3) { this.lookEnv = L; this.envTime = -1; }
     const u = this.sky.material.uniforms;
     u.sunPosition.value.copy(this.sunDir);
-    u.rayleigh.value = lerp(1.4, 4, this.overcast) * (1 - this.darkness * 0.9);
-    u.turbidity.value = lerp(6, 18, this.overcast);
-    this.renderer.toneMappingExposure = this.exposure * lerp(0.42, 0.55, day) * (1 - dark * 0.75) + (this.vision ? 0.4 : 0);
+    u.rayleigh.value = lerp(lerp(1.4, 2.1, L), 4, this.overcast) * (1 - this.darkness * 0.9);
+    u.turbidity.value = lerp(lerp(6, 2.6, L), 18, this.overcast); u.mieCoefficient.value = lerp(0.006, 0.0035, L); u.uLook.value = L * day * (1 - this.overcast);
+    this.renderer.toneMappingExposure = this.exposure * lerp(0.42, lerp(0.55, 0.6, L), day) * (1 - dark * 0.75) + (this.vision ? 0.4 : 0);
 
     // Sol segue o jogador para manter a resolução de sombra
     this.sun.position.copy(focus).addScaledVector(this.sunDir, 120);
     this.sun.target.position.copy(focus);
-    this.sun.intensity = 2.6 * day * (1 - dark * 0.85);
+    this.sun.intensity = lerp(2.6, 3.5, L) * day * (1 - dark * 0.85);
     this.sun.color.setRGB(1, lerp(0.55, 0.95, day - dusk * 0.5), lerp(0.3, 0.85, day - dusk * 0.6));
     this.sun.castShadow = day > 0.05;
 
@@ -196,7 +202,8 @@ export class Environment {
     this.moon.position.copy(focus).add(MOON);
     this.moon.target.position.copy(focus);
     this.moon.intensity = night * 2.6;
-    this.hemi.intensity = lerp(0.95, 0.75, day) * (1 - dark * 0.6);
+    this.hemi.groundColor.copy(BOUNCE).lerp(BOUNCE2, L * day);
+    this.hemi.intensity = lerp(0.95, lerp(0.75, 1.3, L), day) * (1 - dark * 0.6);
     this.hemi.color.setRGB(lerp(0.35, 0.8, day), lerp(0.42, 0.88, day), lerp(0.7, 1.0, day));
 
     this.stars.visible = !this.vision ? night > 0.2 : !!this.vision.stars;
@@ -209,7 +216,7 @@ export class Environment {
     cu.uSunDir.value.copy(this.sunDir);
     cu.uCover.value += ((this.baseCover ?? 0.42) + this.overcast * 0.5 - cu.uCover.value) * Math.min(1, dt * 0.5);
     this.clouds.position.copy(focus);
-    this.scene.environmentIntensity = (this.vision ? 0.15 : 0.22) * (1 - dark * 0.8) * (0.35 + 0.65 * day);
+    this.scene.environmentIntensity = (this.vision ? 0.15 : lerp(0.22, 0.62, L)) * (1 - dark * 0.8) * (0.35 + 0.65 * day);
     this.envTimer -= dt;
     if (!this.quiet && (this.pendingEnv || this.envTimer <= 0)) { this.updateEnvMap(this.pendingEnv); this.pendingEnv = false; this.envTimer = 1.5; }
 
@@ -223,7 +230,7 @@ export class Environment {
       this.sun.castShadow = true;
       return;
     }
-    const c = this.scene.fog.color.copy(NIGHT).lerp(this.fogTint, day).lerp(DUSK, dusk * 0.5);
+    const c = this.scene.fog.color.copy(NIGHT).lerp(this._haze.copy(this.fogTint).lerp(HAZE, L * 0.6), day).lerp(DUSK, dusk * 0.5);
     c.lerp(STORM, this.overcast * 0.6).multiplyScalar(1 - this.darkness * 0.85);
     this.scene.fog.density = this.baseFog * (1 + this.overcast * 2.5 + this.darkness * 2);
   }

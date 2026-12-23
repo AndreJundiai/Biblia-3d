@@ -29,6 +29,7 @@ import { TRY } from './sandbox/content.js';
 import { HALF, SIZE } from './sandbox/geography.js';
 import jundiai from './regions/jundiai.js';
 import { Kairos } from './ui/Kairos.js';
+import { amostra, ligaAmostra, refrescaLajes } from './world/Amostra.js';
 import { Medidor } from './ui/Medidor.js';
 import { NIVEIS as LEVELS, Regulador, detectar } from './core/Desempenho.js';
 import { STORY, nextStory } from './sandbox/content.js';
@@ -92,21 +93,21 @@ composer.addPass(bloom);
 // Gradação de cor cinematográfica: contraste suave, sombras frias/luzes quentes, vinheta e grão de filme
 // No mesmo passe, tone mapping e sRGB: um passe de tela cheia a menos em todos os níveis
 const grade = new ShaderPass(new THREE.RawShaderMaterial({
-  uniforms: { toneMappingExposure: { value: 1 }, tDiffuse: { value: null }, uTime: { value: 0 }, uVignette: { value: 0.9 }, uGrain: { value: 0.035 } },
+  uniforms: { toneMappingExposure: { value: 1 }, tDiffuse: { value: null }, uTime: { value: 0 }, uVignette: { value: 0.9 }, uLook: { value: 0 }, uGrain: { value: 0.035 } },
   vertexShader: `precision highp float; uniform mat4 modelViewMatrix, projectionMatrix; attribute vec3 position; attribute vec2 uv; varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
   fragmentShader: `
     precision highp float;
     #include <tonemapping_pars_fragment>
     #include <colorspace_pars_fragment>
-    uniform sampler2D tDiffuse; uniform float uTime; uniform float uVignette; uniform float uGrain; varying vec2 vUv;
+    uniform sampler2D tDiffuse; uniform float uTime; uniform float uVignette; uniform float uGrain; uniform float uLook; varying vec2 vUv;
     void main(){
       vec3 c = sRGBTransferOETF(vec4(ACESFilmicToneMapping(texture2D(tDiffuse, vUv).rgb), 1.0)).rgb;
       float l = dot(c, vec3(0.299, 0.587, 0.114));
       c = mix(vec3(l), c, 1.12);                                 // saturação
-      c = c + (c - 0.5) * 0.08;                                  // contraste
+      c = c + (c - 0.5) * mix(0.08, 0.05, uLook);                                  // contraste
       c *= mix(vec3(0.96, 0.99, 1.05), vec3(1.05, 1.0, 0.93), smoothstep(0.15, 0.85, l)); // split-toning
       vec2 d = vUv - 0.5;
-      c *= 1.0 - dot(d, d) * uVignette;
+      c *= 1.0 - dot(d, d) * uVignette * mix(1.0, 0.5, uLook);
       float g = fract(sin(dot(vUv * (uTime + 1.0), vec2(12.9898, 78.233))) * 43758.5453);
       c += (g - 0.5) * uGrain;
       gl_FragColor = vec4(clamp(c, 0.0, 1.0), 1.0);
@@ -118,7 +119,7 @@ function applyQuality() {
   const q = QUALITY[quality];
   renderer.shadowMap.enabled = true;
   env.sun.shadow.mapSize.set(q.shadow, q.shadow);
-  world.grassScale = q.grass; world.detail = q.detail; world.lights = q.lights; world.farPeople = quality === 'baixa' ? 0.45 : 0.36; /* de perto entram os modelos do Blender */ cast.max = AMOUNT[quality]; anisotropy.value = Math.min(q.aniso, renderer.capabilities.getMaxAnisotropy()); refreshTextures();
+  world.grassScale = q.grass; world.detail = q.detail; world.lights = q.lights; world.farPeople = quality === 'baixa' ? 0.45 : 0.36; /* de perto entram os modelos do Blender */ cast.max = AMOUNT[quality]; anisotropy.value = Math.min(q.aniso, renderer.capabilities.getMaxAnisotropy()); refreshTextures(); refrescaLajes();
   grade.uniforms.uGrain.value = q.grain; bloom.enabled = q.bloom > 0;
   for (const t of [composer.renderTarget1, composer.renderTarget2]) if (t.samples !== amostras()) { t.samples = amostras(); t.dispose(); }
   if (q.ao && !ao) {
@@ -157,6 +158,7 @@ world.camera = camera;
 const player = new Player(scene, camera, input);
 const audio = new AudioEngine();
 const dialogue = new Dialogue(state, input, audio);
+amostra.on = store.get('testemunha-amostra') !== '0' && new URLSearchParams(location.search).get('amostra') !== '0'; document.getElementById('amostra-label').textContent = amostra.on ? 'Ligada' : 'Desligada';
 applyQuality();
 
 // Chuva (tempestade no lago)
@@ -428,6 +430,7 @@ ui.pause.querySelectorAll('button[data-action]').forEach(b => b.addEventListener
   if (a === 'hub') { closePanels(); if (current?.id === 'jundiai') state.complete('jun_sinal'); if (current?.id !== 'terra') loadRegion('terra'); }
   if (a === 'quality') { const M = ['auto', ...LEVELS]; modo = M[(M.indexOf(modo) + 1) % M.length]; store.set('testemunha-quality', modo); if (modo === 'auto') { store.set('testemunha-auto', ''); quality = palpite(); } else quality = modo; regulador.reinicia(escalaInicial()); applyQuality(); bloom.strength = current?.bloom ?? QUALITY[quality].bloom; bloom.enabled = bloom.strength > 0; toast('Qualidade ' + QUALITY[quality].label.toLowerCase() + '. Capim e multidão mudam na próxima vez que você entrar.'); }
   if (a === 'resolucao') { resFixa = !resFixa; store.set('testemunha-resolucao', resFixa ? 'fixa' : 'auto'); regulador.reinicia(escalaInicial()); applyQuality(); }
+  if (a === 'amostra') { ligaAmostra(!amostra.on); store.set('testemunha-amostra', amostra.on ? '1' : '0'); $('#amostra-label').textContent = amostra.on ? 'Ligada' : 'Desligada'; parado = 0; }
   if (a === 'medidor') { $('#medidor-label').textContent = medidor.alterna() ? 'Ligado' : 'Desligado'; }
   if (a === 'audio') { $('#audio-label').textContent = audio.toggle() ? 'Ligado' : 'Desligado'; }
   if (a === 'title') { closePanels(); showTitle(); }
@@ -589,7 +592,7 @@ function tick(fixed) {
     if (input.pressed.has('escape')) closePanels();
   }
   input.endFrame();
-  grade.uniforms.uTime.value = elapsed % 100; grade.uniforms.toneMappingExposure.value = renderer.toneMappingExposure;
+  grade.uniforms.uLook.value = env.look ?? 0; grade.uniforms.uTime.value = elapsed % 100; grade.uniforms.toneMappingExposure.value = renderer.toneMappingExposure;
   // Em pausa a imagem não muda: desenha três quadros e para
   parado = paused && !loading && ui.title.classList.contains('hidden') ? parado + 1 : 0;
   if (!fixed && parado <= 3 && !compilando) { medidor.antes(); renderer.shadowMap.autoUpdate = quality !== 'baixa'; if (quality === 'baixa' && (shadowTick ^= 1)) renderer.shadowMap.needsUpdate = true;   // no nível baixo, sombras a cada dois quadros

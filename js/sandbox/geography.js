@@ -1,6 +1,7 @@
 // Geografia do mundo aberto: a Terra de Israel do século I comprimida em 1,6 km × 1,6 km.
 // x cresce para o leste, z cresce para o sul, nível da água em 0. Distâncias comprimidas,
 // posições relativas preservadas (mar a oeste, lago ao norte, Jordão, mar Morto, serra central).
+import { chao } from '../world/Amostra.js';
 import * as THREE from 'three';
 import { fbm, smoothstep, lerp, clamp } from '../core/Noise.js';
 import { textures, pbr } from '../world/Materials.js';
@@ -195,7 +196,7 @@ export function buildTerrainMesh(world) {
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, .04, vPud);')
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal = normalize(mix(normal, normalize(vNormal), vPud));');
   };
-  pbr(mat, 'chao', { normal: 0.5 });
+  pbr(mat, 'chao', { normal: 0.5 }); chao(mat);
   mat.map.repeat.set(1, 1);
   const c = new THREE.Color();
   for (let cz = 0; cz < CH; cz++) for (let cx = 0; cx < CH; cx++) {

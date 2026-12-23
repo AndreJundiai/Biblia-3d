@@ -1,12 +1,13 @@
 # Modelos, texturas e licenças
 
-Tudo em `assets/` (5,6 MB) foi feito para este jogo pelos scripts de `blender/`. Nada veio de jogos comerciais.
+Tudo em `assets/` (7 MB) foi feito para este jogo pelos scripts de `blender/`. Nada veio de jogos comerciais.
 
 | Item | Origem | Licença |
 |---|---|---|
 | Corpo das pessoas | malha e formas do MakeHuman (`mpfb2/src/mpfb/data`) | CC0 |
 | Roupas, cabelos, esqueleto ajustado, pele, animações | gerados em `blender/scripts/` | do projeto |
 | Veículos, casas, objetos, texturas | gerados em `blender/scripts/` | do projeto |
+| Texturas `pedra_*` e `laje_*` (amostra de Jerusalém) | calculadas em `blender/scripts/pedra_realista.py` (numpy e Pillow), sem foto nem arquivo de terceiros | do projeto |
 | Three.js r170 e complementos | `js/vendor/` | MIT |
 | gltfpack / meshoptimizer | compactação e leitura | MIT |
 | Animações do Mixamo | opcionais, não incluídas | termos da Adobe (`mixamo.md`) |

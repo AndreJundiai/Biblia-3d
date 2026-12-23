@@ -1,5 +1,6 @@
 // Mundo aberto: monta o terreno, as vilas, a natureza e liga as regras do Sandbox.
 import { buildTerrainMesh, terraHeight, HALF } from '../sandbox/geography.js';
+import { ambiente } from '../world/Amostra.js';
 import { buildTowns, buildNature } from '../sandbox/towns.js';
 import { Sandbox } from '../sandbox/Sandbox.js';
 import { TUNE } from '../sandbox/config.js';
@@ -31,7 +32,7 @@ export default {
     const water = new Water({ size: 5200, level: 0, color: 0x2b6470, segments: 128, follow: true });
     water.uniforms.uAmp.value = 0.16;
     world.water = water; world.add(water.mesh);
-    buildTowns(world);
+    buildTowns(world); ambiente(world, ctx.env);
     buildNature(world, world.grassScale > 0.6 ? 1 : 0.6);
     // Barcos no lago e no porto
     [[262, -500, 0.4], [286, -455, 1.9], [252, -438, 2.6], [-612, -128, 0.1], [-600, -172, 3]].forEach(([x, z, r], i) => {

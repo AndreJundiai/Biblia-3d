@@ -82,3 +82,12 @@ leva `userData.moves = true`; `grass()` faz canteiros de 32 m que rareiam com a 
 - **Falhas**: sem WebGL 2, navegador antigo, arquivo que não carregou e queda da placa de vídeo mostram um aviso (`js/aviso.js`); na queda, o progresso é gravado antes.
 - Testes: `node tests/regulador.mjs` (aparelhos simulados), `tests/controle.js` (controle simulado), `tests/semgl.js`.
 - **Não testado em aparelho real**: controle físico, iPhone, notebook com tela de toque, e se o palpite de nível acerta em cada celular.
+
+## Fase 5: amostra gráfica (só Jerusalém no mundo aberto)
+
+`js/world/Amostra.js`. Liga e desliga em pausa → "Imagem nova em Jerusalém", ou `?amostra=0`. Fora da cidade e nos capítulos nada muda.
+
+- Pedra e lajes novas (1,4 MB no total; na Baixa só entram as duas de cor), casas com reboco falhado, sujeira e sombra de contato no pé das paredes, luz, céu e gradação recalibrados, poeira no ar a partir da Média.
+- Custo contado aqui: mesmas chamadas e triângulos com ela ligada ou desligada (Baixa 202 e 206; Alta 247 e 244: a diferença é gente andando). O que aumenta é a conta por pixel e a memória de textura.
+- **Milissegundos por efeito: sem medição**, porque o servidor não tem placa de vídeo. No aparelho: ligue o medidor, pare na praça e compare o tempo de GPU com a opção ligada e desligada.
+- Teste: `node tests/amostra.js`.

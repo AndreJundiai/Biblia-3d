@@ -2,7 +2,8 @@
 // (uma por material e por vila) para caber em qualquer navegador.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { materials, pbr } from '../world/Materials.js';
+import { materials, pbr, modelMaterial } from '../world/Materials.js';
+import { parede, planta } from '../world/Amostra.js';
 import { models, Scatter } from '../world/Models.js';
 import { rng, fbm, smoothstep } from '../core/Noise.js';
 import { TOWNS, ROADS, TRACK, FIELDS, LAKE, HALF, roadDist, roadAt, fieldAt, biome, jordanX, terraHeight, drawHousesOnMap } from './geography.js';
@@ -19,6 +20,7 @@ function mat(key) {
   const M = materials();
   if (key === 'janela') return nightGlow;
   if (key.startsWith('pano')) return matCache[key] ||= Object.assign(M.cloth(CLOTHS[+key.slice(4)]), { side: THREE.DoubleSide });
+  if (key === 'muro') return matCache.muro ||= parede(pbr(new THREE.MeshStandardMaterial({ map: M.limestoneWarm.map, color: 0xe6dccb, roughness: 0.9 }), 'calcario'));
   if (key === 'limestone') return matCache.lime ||= pbr(new THREE.MeshStandardMaterial({ map: M.limestoneWarm.map, color: 0xe6dccb, roughness: 0.9 }), 'calcario');
   if (key === 'basalt') return matCache.bas ||= pbr(new THREE.MeshStandardMaterial({ map: M.limestone.map, color: 0x5d5856, roughness: 0.95 }), 'basalto', { color: 0xffffff });
   if (key === 'cal') return matCache.cal ||= pbr(new THREE.MeshStandardMaterial({ map: M.plaster.map, color: 0xe9ddc4, roughness: 0.95 }), 'reboco');
@@ -28,8 +30,8 @@ function mat(key) {
 
 // Acumulador de caixas/colunas por material
 class Batch {
-  constructor() { this.parts = {}; }
-  geo(key, g) { (this.parts[key] ||= []).push(g); return this; }
+  constructor(troca = {}) { this.parts = {}; this.troca = troca; }
+  geo(key, g) { key = this.troca[key] ?? key; (this.parts[key] ||= []).push(g); return this; }
   box(key, x, y, z, w, h, d, rot = 0, ox = 0, oz = 0, tile = 3) {
     const g = new THREE.BoxGeometry(w, h, d), uv = g.attributes.uv, dims = [[d, h], [d, h], [w, d], [w, d], [w, h], [w, h]];
     for (let i = 0; i < 24; i++) { const [a, b] = dims[i >> 2]; uv.setXY(i, uv.getX(i) * a / tile, uv.getY(i) * b / tile); }
@@ -57,7 +59,7 @@ const HOUSES = {
 const pickHouse = (style, q) => style === 'marble' ? (q < 0.62 ? 'casa_d' : q < 0.8 ? 'casa_c' : 'casa_f') : q < 0.24 ? 'casa_a' : q < 0.46 ? 'casa_b' : q < 0.66 ? 'casa_c' : q < 0.84 ? 'casa_e' : 'casa_f';
 function modelHouse(world, S, name, x, z, y, { rot, style, r, info, tint }) {
   const H = HOUSES[name], q = models.size[name], c = Math.cos(rot), s = Math.sin(rot), at = (lx, lz) => [x + lx * c + lz * s, z - lx * s + lz * c], hs = 0.94 + r() * 0.12;
-  S.put(name, x, y, z, rot, { s: [1, hs, 1], mats: { Parede: WALL[style] }, tint, near: 34, far: 760 });
+  S.put(name, x, y, z, rot, { s: [1, hs, 1], mats: { Parede: info.pedra ? 'pedra' : WALL[style] }, tint, near: 34, far: 760 });
   for (const [lx, lz, w, d, h] of H.body ?? [[0, 0, q.w, q.d, (name === 'casa_c' ? 6 : name === 'casa_d' ? 4.6 : q.h + 0.8) * hs]]) world.addBoxCollider(...at(lx, lz), w, d, rot, h);
   if (H.steps) world.addBoxCollider(...at(q.w / 2 + 0.42, q.d / 2 - 1.75), 0.86, 3.3, rot, 2.4);
   if (name === 'casa_e') for (const k of [-1, 1]) world.addCircleCollider(...at(0.7 + k * 1.15, q.d / 2 + 1.6), 0.08);
@@ -116,14 +118,16 @@ export const townInfo = {};   // id -> { stalls:[], posts:[] }
 export const jarSpots = [];
 export const lampPosts = [];
 export let scatter = null;
+let casasDePedra = null;
 export function buildTowns(world) {
+  casasDePedra ||= parede(modelMaterial('Parede', 'pedra', true), { casas: true });
   const Sc = scatter = models.ready ? new Scatter(world) : null;
   mapHouses.length = jarSpots.length = lampPosts.length = 0;
   for (const id in TOWNS) {
-    const t = TOWNS[id], r = rng(id.length * 97 + Math.round(t.x)), B = new Batch(), [px, pz] = t.plaza, placed = [];
+    const t = TOWNS[id], r = rng(id.length * 97 + Math.round(t.x)), B = new Batch(id === 'jerusalem' ? { limestone: 'muro' } : {}), [px, pz] = t.plaza, placed = [];
     const lamp = (x, z, y) => { if (Sc) { Sc.put('tocha', x, y, z, r() * 6, { near: 22, far: 170 }); world.addCircleCollider(x, z, 0.12); lampPosts.push(new THREE.Vector3(x, y + 2.75, z)); return; } B.cyl('darkWood', x, y, z, 0.07, 2.3, 0.05, 6); B.cyl('bronze', x, y + 2.3, z, 0.1, 0.16, 0.2, 8); B.geo('janela', new THREE.SphereGeometry(0.13, 7, 6).scale(1, 1.6, 1).translate(x, y + 2.6, z)); lampPosts.push(new THREE.Vector3(x, y + 2.8, z)); };
     const temple = id === 'jerusalem' ? { x: 94, z: 330, hw: 31, hd: 39 } : null;
-    const info = townInfo[id] = { stalls: [], doors: [], seats: [], work: [], lines: [] };
+    const info = townInfo[id] = { stalls: [], doors: [], seats: [], work: [], lines: [], pedra: id === 'jerusalem' };
     const free = (x, z, R) => roadDist(x, z) > R + 2.6 && Math.hypot(x - px, z - pz) > t.pr + R && !(temple && Math.abs(x - temple.x) < temple.hw + R && Math.abs(z - temple.z) < temple.hd + R) && !(temple && x < temple.x && Math.abs(z - temple.z) < 7 + R) && !(id === 'cesareia' && Math.abs(x + 545) < 14 && Math.abs(z + 150) < 16);
     const step = id === 'jerusalem' ? 9.2 : 10.5;
     for (let gx = -t.R; gx <= t.R; gx += step) for (let gz = -t.R; gz <= t.R; gz += step) {
@@ -159,7 +163,7 @@ export function buildTowns(world) {
   }
   const B = new Batch(); hippodrome(world, B); aqueduct(world, B); milestones(world, B, Sc); B.build(world);
   if (Sc) { Sc.scale = world.detail ?? 1; Sc.build(k => glowLot[k]); world.onUpdate(() => Sc.refresh()); }
-  drawHousesOnMap(mapHouses);
+  drawHousesOnMap(mapHouses); planta(mapHouses, ROADS.map(r => r.line), TOWNS.jerusalem.plaza, TOWNS.jerusalem.pr);
 }
 
 // Mobília das ruas: o que cada casa tem à porta, os ofícios e os lugares de sentar
