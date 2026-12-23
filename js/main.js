@@ -30,6 +30,7 @@ import { HALF, SIZE } from './sandbox/geography.js';
 import jundiai from './regions/jundiai.js';
 import { Kairos } from './ui/Kairos.js';
 import { Medidor } from './ui/Medidor.js';
+import { NIVEIS as LEVELS, Regulador, detectar } from './core/Desempenho.js';
 import { STORY, nextStory } from './sandbox/content.js';
 import belem from './regions/belem.js';
 import galileia from './regions/galileia.js';
@@ -51,6 +52,7 @@ const REGION_BY_ID = Object.fromEntries(REGIONS.map(r => [r.id, r]));
 
 // ------------------------------------------------------------------ Renderer
 const canvas = document.getElementById('game');
+if (window.kairosSemGL) throw new Error('sem WebGL 2');   // js/aviso.js já explicou na tela
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -59,18 +61,29 @@ renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 const store = { get: k => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch { /* sem armazenamento */ } } };
 // Níveis de qualidade. scale: resolução máxima · msaa: amostras · ao: oclusão ambiente · lights: tochas acesas ao mesmo tempo
 export const QUALITY = {
-  baixa: { label: 'Baixa', scale: 1, msaa: 0, shadow: 1024, grass: 0.35, bloom: 0, grain: 0, detail: 0.7, lights: 2, aniso: 1, rain: 1500 },
+  baixa: { label: 'Baixa', scale: 1.4, msaa: 0, shadow: 1024, grass: 0.35, bloom: 0, grain: 0, detail: 0.7, lights: 2, aniso: 1, rain: 1500 },
   media: { label: 'Média', scale: 1.25, msaa: 2, shadow: 2048, grass: 0.65, bloom: 0.15, grain: 0.02, detail: 1, lights: 3, aniso: 4, rain: 3000 },
   alta: { label: 'Alta', scale: 2, msaa: 4, shadow: 4096, grass: 1, bloom: 0.18, grain: 0.03, detail: 1.15, lights: 3, aniso: 8, rain: 5000 },
   ultra: { label: 'Ultra', scale: 2, msaa: 4, shadow: 4096, grass: 1.25, bloom: 0.2, grain: 0.03, detail: 1.6, lights: 5, aniso: 16, rain: 5000, ao: true, smaa: true },
 };
-const LEVELS = Object.keys(QUALITY);
-let quality = store.get('testemunha-quality') || (matchMedia('(pointer: coarse)').matches ? 'baixa' : 'alta');
-if (!QUALITY[quality]) quality = 'alta';
+// 'auto': o nível vem da placa e da memória do aparelho, e só desce; o que se aprendeu fica guardado para a próxima vez
+const placa = (() => { try { const g = renderer.getContext(), x = g.getExtension('WEBGL_debug_renderer_info'); return String(g.getParameter(x ? x.UNMASKED_RENDERER_WEBGL : g.RENDERER) ?? ''); } catch { return ''; } })();
+const palpite = () => detectar({ gpu: placa, toque: matchMedia('(pointer: coarse)').matches, memoria: navigator.deviceMemory ?? 0, nucleos: navigator.hardwareConcurrency ?? 0 });
+const aprendido = () => { try { const a = JSON.parse(store.get('testemunha-auto')); return a?.placa === placa && QUALITY[a.nivel] ? a.nivel : null; } catch { return null; } };
+let modo = store.get('testemunha-quality'); if (!QUALITY[modo]) modo = 'auto';
+let quality = modo === 'auto' ? aprendido() ?? palpite() : modo;
+let resFixa = store.get('testemunha-resolucao') === 'fixa';
+const regulador = new Regulador();
+// O nível baixo começa perto de 1 pixel por ponto e só sobe (até 1,4) se o aparelho tiver folga
+const escalaInicial = () => quality === 'baixa' && devicePixelRatio >= 1.4 ? 0.7 : 1;
+regulador.reinicia(escalaInicial());
+// Sem alvo de ponto flutuante, o brilho estoura um pouco, mas o jogo abre
+const alvo = renderer.extensions.has('EXT_color_buffer_float') || renderer.extensions.has('EXT_color_buffer_half_float') ? THREE.HalfFloatType : THREE.UnsignedByteType;
+const amostras = () => Math.min(QUALITY[quality].msaa, renderer.capabilities.maxSamples);
 
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(60, 1, 0.1, 6000);
-const target = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: QUALITY[quality].msaa });
+const target = new THREE.WebGLRenderTarget(4, 4, { type: alvo, samples: amostras() });
 const composer = new EffectComposer(renderer, target);
 let ao = null, smaa = null;                    // só no nível ultra
 composer.addPass(new RenderPass(scene, camera));
@@ -103,12 +116,11 @@ composer.addPass(grade);
 
 function applyQuality() {
   const q = QUALITY[quality];
-  renderer.setPixelRatio(Math.min(devicePixelRatio, q.scale));
   renderer.shadowMap.enabled = true;
   env.sun.shadow.mapSize.set(q.shadow, q.shadow);
   world.grassScale = q.grass; world.detail = q.detail; world.lights = q.lights; world.farPeople = quality === 'baixa' ? 0.45 : 0.36; /* de perto entram os modelos do Blender */ cast.max = AMOUNT[quality]; anisotropy.value = Math.min(q.aniso, renderer.capabilities.getMaxAnisotropy()); refreshTextures();
   grade.uniforms.uGrain.value = q.grain; bloom.enabled = q.bloom > 0;
-  for (const t of [composer.renderTarget1, composer.renderTarget2]) if (t.samples !== q.msaa) { t.samples = q.msaa; t.dispose(); }
+  for (const t of [composer.renderTarget1, composer.renderTarget2]) if (t.samples !== amostras()) { t.samples = amostras(); t.dispose(); }
   if (q.ao && !ao) {
     // a profundidade da própria cena serve à oclusão: personagens e animais deformados na GPU ficam certos
     const d = composer.renderTarget2.depthTexture = new THREE.DepthTexture(4, 4, THREE.UnsignedIntType); composer.renderTarget2.dispose();
@@ -117,13 +129,15 @@ function applyQuality() {
   }
   if (ao) { ao.enabled = !!q.ao; smaa.enabled = !!q.smaa; }
   if (env.sun.shadow.map) { env.sun.shadow.map.dispose(); env.sun.shadow.map = null; }
-  document.getElementById('quality-label').textContent = q.label;
+  document.getElementById('quality-label').textContent = modo === 'auto' ? `Automática (${q.label})` : q.label;
+  document.getElementById('resolucao-label').textContent = resFixa ? 'Fixa' : 'Automática';
   resize();
 }
 let parado = 0;                                // quadros já desenhados com o jogo em pausa
 function resize() {
   parado = 0;
   const w = innerWidth, h = innerHeight;
+  renderer.setPixelRatio(Math.max(0.5, Math.min(devicePixelRatio, QUALITY[quality].scale) * regulador.escala));
   renderer.setSize(w, h, false);
   composer.setPixelRatio(renderer.getPixelRatio());
   composer.setSize(w, h);
@@ -132,7 +146,7 @@ function resize() {
   camera.updateProjectionMatrix();
 }
 addEventListener('resize', resize);
-const medidor = new Medidor(renderer, () => QUALITY[quality].label);
+const medidor = new Medidor(renderer, () => `${QUALITY[quality].label}${modo === 'auto' ? ' (auto)' : ''} · resolução ${Math.round(regulador.escala * 100)}%`);
 
 // ------------------------------------------------------------------ Sistemas
 const state = new GameState();
@@ -412,7 +426,8 @@ ui.pause.querySelectorAll('button[data-action]').forEach(b => b.addEventListener
   const a = b.dataset.action;
   if (a === 'resume') { closePanels(); input.lock(); }
   if (a === 'hub') { closePanels(); if (current?.id === 'jundiai') state.complete('jun_sinal'); if (current?.id !== 'terra') loadRegion('terra'); }
-  if (a === 'quality') { quality = LEVELS[(LEVELS.indexOf(quality) + 1) % LEVELS.length]; store.set('testemunha-quality', quality); applyQuality(); bloom.strength = current?.bloom ?? QUALITY[quality].bloom; bloom.enabled = bloom.strength > 0; toast('Qualidade ' + QUALITY[quality].label.toLowerCase() + '. Capim e multidão mudam na próxima vez que você entrar.'); }
+  if (a === 'quality') { const M = ['auto', ...LEVELS]; modo = M[(M.indexOf(modo) + 1) % M.length]; store.set('testemunha-quality', modo); if (modo === 'auto') { store.set('testemunha-auto', ''); quality = palpite(); } else quality = modo; regulador.reinicia(escalaInicial()); applyQuality(); bloom.strength = current?.bloom ?? QUALITY[quality].bloom; bloom.enabled = bloom.strength > 0; toast('Qualidade ' + QUALITY[quality].label.toLowerCase() + '. Capim e multidão mudam na próxima vez que você entrar.'); }
+  if (a === 'resolucao') { resFixa = !resFixa; store.set('testemunha-resolucao', resFixa ? 'fixa' : 'auto'); regulador.reinicia(escalaInicial()); applyQuality(); }
   if (a === 'medidor') { $('#medidor-label').textContent = medidor.alterna() ? 'Ligado' : 'Desligado'; }
   if (a === 'audio') { $('#audio-label').textContent = audio.toggle() ? 'Ligado' : 'Desligado'; }
   if (a === 'title') { closePanels(); showTitle(); }
@@ -422,6 +437,18 @@ ui.pause.querySelectorAll('button[data-action]').forEach(b => b.addEventListener
     else { b.dataset.armed = '1'; b.textContent = 'Clique de novo para confirmar'; setTimeout(() => { delete b.dataset.armed; b.textContent = 'Apagar progresso'; }, 3000); }
   }
 }));
+
+// ------------------------------------------------------------------ Aparelho de entrada
+const mostraToque = () => ui.touch.classList.toggle('hidden', !input.isTouch || !ui.title.classList.contains('hidden'));
+const dicaFala = () => { dialogue.hintEl.textContent = input.isTouch ? 'Toque para continuar' : input.device === 'controle' ? `${input.nome(' ')} para continuar` : 'Espaço / clique para continuar'; };
+input.onDevice = () => { mostraToque(); dicaFala(); ui.prompt.dizendo = null; if (input.device !== 'teclado') input.release(); };
+input.onControle = on => {
+  toast(on ? 'Controle conectado' : 'Controle desconectado');
+  if (!on && input.device === 'controle') { input.usa(matchMedia('(pointer: coarse)').matches ? 'toque' : 'teclado'); if (!paused && !loading && !dialogue.active) openPanel(ui.pause); }
+};
+dicaFala();
+// O navegador só libera o som depois de um toque ou tecla; o botão do controle não conta
+for (const ev of ['pointerdown', 'keydown']) addEventListener(ev, () => { if (audio.ctx?.state === 'suspended' && !document.hidden) audio.ctx.resume(); });
 
 // ------------------------------------------------------------------ Tela título
 function showTitle() {
@@ -438,7 +465,7 @@ function startGame() {
   audio.start();
   ui.title.classList.add('hidden');
   ui.hud.classList.remove('hidden');
-  if (input.isTouch) ui.touch.classList.remove('hidden');
+  mostraToque();
   paused = false;
   input.enabled = true;
   input.lock();
@@ -494,16 +521,13 @@ function showEnding() {
 // ------------------------------------------------------------------ Loop
 const clock = new THREE.Clock();
 let elapsed = 0;
-// Aparelho lento: reduz sozinho a qualidade (se o jogador não escolheu uma)
-let lagT = 0, lagN = 0, lagLevel = 0;
+// Aparelho lento: primeiro baixa a resolução; no modo automático, se não bastar, também o nível
 function autoQuality(raw) {
-  if (raw > 0.5) return;                       // aba em segundo plano
-  lagT += raw; lagN++;
-  if (lagT < 5) return;
-  const fps = lagN / lagT; lagT = lagN = 0;
-  if (fps > 27 || store.get('testemunha-quality')) return;
-  if (LEVELS.indexOf(quality) > 0) { quality = LEVELS[LEVELS.indexOf(quality) - 1]; applyQuality(); bloom.strength = current?.bloom ?? QUALITY[quality].bloom; toast('Qualidade reduzida para o jogo ficar mais fluido'); }
-  else if (lagLevel < 2) { lagLevel++; renderer.setPixelRatio(Math.min(devicePixelRatio, 1) * (1 - lagLevel * 0.2)); composer.setPixelRatio(renderer.getPixelRatio()); bloom.enabled = false; }
+  const a = regulador.quadro(raw, { resolucao: !resFixa }); if (!a) return;
+  if (a.escala) return resize();
+  if (modo !== 'auto' || quality === 'baixa') return;
+  quality = LEVELS[LEVELS.indexOf(quality) - 1]; store.set('testemunha-auto', JSON.stringify({ placa, nivel: quality })); regulador.reinicia(escalaInicial());
+  applyQuality(); bloom.strength = current?.bloom ?? QUALITY[quality].bloom; bloom.enabled = bloom.strength > 0; toast('Qualidade reduzida para o jogo ficar mais fluido');
 }
 let turbo = 0, shadowTick = 0, meter = null;
 // Mede o FPS de verdade nesta máquina: no console, `await __game.medir()` (10 s parado ou andando)
@@ -517,7 +541,8 @@ function tick(fixed) {
   const raw = fixed ?? clock.getDelta();
   let dt = Math.min(raw, 1 / 20);
   if (!fixed) medidor.inicio(raw);
-  if (!fixed && !paused && !loading) autoQuality(raw);
+  input.update(raw);
+  if (!fixed) { if (paused || loading) regulador.quebra(); else autoQuality(raw); }
   if (slow > 0) { slow -= dt; dt *= 0.12; } // pausa curta no impacto
   humanTime.value += dt;
   if (!paused) {
@@ -541,7 +566,7 @@ function tick(fixed) {
       if (!ctx.busy()) {
         const it = world.nearestInteractable(player.pos) || ctx.sandbox?.extra();
         if (it) {
-          if (ui.prompt.dizendo !== it.label) { ui.prompt.dizendo = it.label; ui.prompt.innerHTML = `<kbd>${input.isTouch ? 'Agir' : 'E'}</kbd>`; ui.prompt.append(it.label); }
+          if (ui.prompt.dizendo !== it.label) { ui.prompt.dizendo = it.label; ui.prompt.innerHTML = `<kbd>${input.nome('e')}</kbd>`; ui.prompt.append(it.label); }
           ui.prompt.classList.remove('hidden');
           if (input.hit('e')) { ui.prompt.classList.add('hidden'); Promise.resolve(it.action()).then(refreshHUD); }
         } else ui.prompt.classList.add('hidden');
@@ -599,7 +624,7 @@ const people = cast.load().catch(e => console.warn('Modelos do Blender não carr
   await prepararShaders();
   resize();
   frame();
-  $('#loading').textContent = '';
+  $('#loading').textContent = ''; window.kairosPronto?.();
   $('#btn-continue').disabled = !state.hasSave();
   await fadeTo(false, false, 1500);
   // Atalhos de teste: ?regiao=efeso
@@ -609,4 +634,11 @@ const people = cast.load().catch(e => console.warn('Modelos do Blender não carr
 
 if (new URLSearchParams(location.search).has('medidor')) { medidor.alterna(true); $('#medidor-label').textContent = 'Ligado'; }
 
-window.__game = { cast, medir, medidor, turbo: n => { turbo = n; env.quiet = n > 0; }, renderer, input, dialogue, state, world, player, env, ctx, loadRegion, REGIONS, start: id => { startGame(); return loadRegion(id); } };
+// A placa de vídeo pode cair (memória cheia, motorista de vídeo reiniciado): grava e recomeça mais leve
+canvas.addEventListener('webglcontextlost', () => {
+  if (!ui.title.classList.contains('hidden')) { /* nada para gravar */ } else state.save();
+  if (modo === 'auto' && quality !== 'baixa') store.set('testemunha-auto', JSON.stringify({ placa, nivel: LEVELS[LEVELS.indexOf(quality) - 1] }));
+  window.kairosAviso?.('A placa de vídeo parou de responder. Seu progresso está salvo: recarregue e use "Continuar".' + (modo === 'auto' ? '' : ' Se acontecer de novo, baixe a qualidade no menu de pausa.'), true);
+});
+
+window.__game = { regulador, nivel: () => ({ modo, quality, placa }), cast, medir, medidor, turbo: n => { turbo = n; env.quiet = n > 0; }, renderer, input, dialogue, state, world, player, env, ctx, loadRegion, REGIONS, start: id => { startGame(); return loadRegion(id); } };

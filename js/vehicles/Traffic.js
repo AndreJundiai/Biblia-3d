@@ -57,7 +57,7 @@ export class Traffic {
 
   // Carro que dá para usar daqui
   near(pos, R = 2.7) { let b = null, bd = R; for (const c of this.carts) { if (this.ctx.player.cart === c) continue; const s = c.seat(new THREE.Vector3()), d = Math.min(Math.hypot(s.x - pos.x, s.z - pos.z), Math.hypot(c.pos.x - pos.x, c.pos.z - pos.z)); if (d < bd && Math.abs(c.pos.y - pos.y) < 2.5) { bd = d; b = c; } } return b; }
-  label(c) { return c.broken ? `${c.name}: roda quebrada (E conserta)` : c.driver ? 'Tomar as rédeas (isso é furto)' : c.owner === 'eu' || c.rented || c.taken ? `Conduzir: ${c.name}` : `Levar: ${c.name} (tem dono)`; }
+  label(c) { return c.broken ? `${c.name}: roda quebrada (${this.ctx.input.nome('e')} conserta)` : c.driver ? 'Tomar as rédeas (isso é furto)' : c.owner === 'eu' || c.rented || c.taken ? `Conduzir: ${c.name}` : `Levar: ${c.name} (tem dono)`; }
   enter(c) {
     const sb = this.sb, p = this.ctx.player; if (p.stun > 0) return false;
     if (c.driver) { // o condutor desce assustado
@@ -68,7 +68,7 @@ export class Traffic {
     p.drive(c); this.ctx.audio.sfx?.('neigh', c.d.especie);
     if (c.owner !== 'eu' && !c.rented && !c.taken) { c.taken = true; this.ctx.toast(sb.crime('steal', p.pos) ? `Alguém viu você levar: ${c.name}!` : 'Ninguém viu… mas o carro tem dono.'); }
     else if (!c.taken || c.owner === 'eu') sb.tried('carro');
-    if (!sb.save.met.carro) { sb.save.met.carro = 1; sb.hud.say('', this.ctx.input.isTouch ? 'Direcional para cima anda, para baixo freia. Pular trava as rodas, Correr apressa, Chamar grita.' : 'W anda · S freia e recua · Espaço trava as rodas · Shift apressa · V muda a câmera · Q grita · F desce', 9000); }
+    if (!sb.save.met.carro) { sb.save.met.carro = 1; sb.hud.say('', (i => i.isTouch ? 'Direcional para cima anda, para baixo freia. Pular trava as rodas, Correr apressa, Chamar grita.' : `${i.device === 'controle' ? 'Analógico anda, freia e vira' : 'W anda · S freia e recua'} · ${i.nome(' ')} trava as rodas · ${i.nome('shift')} apressa · ${i.nome('v')} muda a câmera · ${i.device === 'controle' ? i.nome('attack') : 'Q'} grita · ${i.nome('f')} desce`)(this.ctx.input), 9000); }
     return true;
   }
   shout() { // a "buzina" do século I

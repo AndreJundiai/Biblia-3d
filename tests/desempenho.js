@@ -5,7 +5,7 @@ const { chromium } = require('playwright');
 (async () => {
   const q = process.argv[2] || 'media', b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
   const p = await b.newPage({ viewport: { width: 160, height: 90 } }); p.on('pageerror', e => { console.log('ERRO', e.stack); process.exitCode = 1; });
-  await p.addInitScript(q => localStorage.setItem('testemunha-quality', q), q);
+  await p.addInitScript(q => { localStorage.setItem('testemunha-quality', q); localStorage.setItem('testemunha-resolucao', 'fixa'); }, q);
   const t0 = Date.now(); await p.goto(process.env.JOGO || 'http://localhost:8123/index.html?prologo=0');
   await p.waitForFunction('window.__game && !document.getElementById("loading").textContent && window.__game.cast.ready', null, { timeout: 80000 });
   await p.evaluate(() => { const r = __game.renderer; r.compile = () => {}; r.__render = r.render; r.render = () => {}; document.getElementById('btn-new').click(); });

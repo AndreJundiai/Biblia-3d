@@ -1,4 +1,8 @@
-// Entrada unificada: teclado, mouse (olhar livre com trava de ponteiro, ou arrastar) e touch.
+// Entrada unificada: teclado, mouse (olhar livre com trava de ponteiro, ou arrastar), toque e controle.
+// `device` é o último usado; a tela troca botões e nomes de teclas junto.
+import { Controle } from './Controle.js';
+const TOQUE = { e: 'Agir', attack: 'Golpe', ' ': 'Pular', shift: 'Correr', c: 'Agachar', x: 'Desistir', f: 'Montar', h: 'Chamar', v: 'Câmera', m: 'Mapa', wasd: 'Direcional', mouse: 'Arrastar a tela' };
+const TECLADO = { ' ': 'Espaço', attack: 'Clique', shift: 'Shift', wasd: 'W A S D', mouse: 'Mouse' };
 export class Input {
   constructor(canvas) {
     this.canvas = canvas;
@@ -17,6 +21,7 @@ export class Input {
 
     window.addEventListener('keydown', e => {
       if (e.repeat) return;
+      if (!['INPUT', 'SELECT'].includes(e.target?.tagName) && e.key !== 'Unidentified') this.usa('teclado');
       const k = e.key.toLowerCase();
       this.keys.add(k);
       this.pressed.add(k);
@@ -36,6 +41,7 @@ export class Input {
     window.addEventListener('pointerup', () => { this.dragging = false; });
     window.addEventListener('pointermove', e => {
       if (e.pointerType === 'touch') return;
+      if (e.pointerType === 'mouse' && this.device !== 'teclado' && Math.abs(e.movementX) + Math.abs(e.movementY) > 3) this.usa('teclado');
       // Saltos absurdos acontecem em alguns navegadores ao travar o ponteiro
       if ((this.locked || this.dragging) && Math.abs(e.movementX) < 300 && Math.abs(e.movementY) < 300) { this.mouseDX += e.movementX; this.mouseDY += e.movementY; }
     });
@@ -49,13 +55,26 @@ export class Input {
     canvas.addEventListener('wheel', e => { this.wheel += Math.sign(e.deltaY); }, { passive: true });
     canvas.addEventListener('contextmenu', e => e.preventDefault());
 
-    this.isTouch = matchMedia('(pointer: coarse)').matches;
+    this.device = matchMedia('(pointer: coarse)').matches ? 'toque' : 'teclado'; document.body.dataset.device = this.device;
+    window.addEventListener('touchstart', () => this.usa('toque'), { passive: true, capture: true });
     this.setupTouch(canvas);
+    this.pad = new Controle(this);
   }
+
+  get isTouch() { return this.device === 'toque'; }
+  usa(d) {
+    if (d === this.device) return; const era = this.device; this.device = d; document.body.dataset.device = d;
+    if (era === 'controle') { this.pad.solta(); this.pad.agacha = false; this.pad.mira.classList.add('hidden'); }
+    if (era === 'toque') { this.touchRun = this.touchCrouch = false; for (const b of document.querySelectorAll('#touch .on')) b.classList.remove('on'); }
+    this.onDevice?.(d);
+  }
+  // Nome do comando no aparelho em uso: tecla, botão da tela ou botão do controle
+  nome(k) { return (this.device === 'toque' ? TOQUE[k] : this.device === 'controle' ? this.pad.nomes[k] : TECLADO[k]) ?? k.toUpperCase(); }
+  update(dt) { this.pad.update(Math.min(dt, 0.05)); }
 
   // Só pode ser chamada a partir de um clique
   lock() {
-    if (!this.lockable || this.isTouch) return;
+    if (!this.lockable || this.device !== 'teclado') return;
     try { this.canvas.requestPointerLock()?.catch?.(() => { this.lockable = false; }); } catch { this.lockable = false; }
   }
   release() { if (this.locked) { this.releasing = true; document.exitPointerLock(); } }
@@ -106,7 +125,7 @@ export class Input {
     low.addEventListener('touchstart', e => { this.touchCrouch = !this.touchCrouch; low.classList.toggle('on', this.touchCrouch); e.preventDefault(); }, { passive: false });
   }
 
-  down(k) { return this.enabled && this.keys.has(k); }
+  down(k) { return this.enabled && (this.keys.has(k) || this.pad.teclas.has(k)); }
   hit(k) { return this.enabled && this.pressed.has(k); }
 
   // Vetor de movimento no espaço da câmera: x = lateral, y = frente.
@@ -118,13 +137,14 @@ export class Input {
     if (this.keys.has('a') || this.keys.has('arrowleft')) x -= 1;
     if (this.keys.has('d') || this.keys.has('arrowright')) x += 1;
     if (this.joy.active) { x += this.joy.x; y -= this.joy.y; }
+    x += this.pad.x; y += this.pad.y;
     const len = Math.hypot(x, y);
     if (len > 1) { x /= len; y /= len; }
     return { x, y };
   }
 
-  running() { return this.down('shift') || this.touchRun; }
-  crouching() { return this.down('control') || this.down('c') || (this.enabled && this.touchCrouch); }
+  running() { return this.down('shift') || this.touchRun || (this.enabled && this.pad.corre); }
+  crouching() { return this.down('control') || this.down('c') || (this.enabled && (this.touchCrouch || this.pad.agacha)); }
 
   endFrame() {
     this.pressed.clear();

@@ -132,7 +132,7 @@ export class Sandbox {
   crash(v, c) {
     if (this.crashT > this.tick) return; this.crashT = this.tick + 0.35; this.ctx.audio.crash?.(v); const p = this.ctx.player; this.dust(p.pos.x + Math.sin(p.heading) * 1.5, p.pos.z + Math.cos(p.heading) * 1.5);
     if (v > 6) { this.health -= Math.min(30, (v - 5) * 5); this.hitT = 0; if (this.health <= 0) { this.health = 1; p.dismount(); p.stun = 1.8; } }
-    if (c.broken) this.say('', 'A roda se soltou! Desça (F) e conserte o carro (E).');
+    if (c.broken) this.say('', `A roda se soltou! Desça (${this.ctx.input.nome('f')}) e conserte o carro (${this.ctx.input.nome('e')}).`);
   }
   async carpenter() {
     const T = this.traffic, P = models.info, s = this.save; let act = null; const own = T.own;
@@ -372,7 +372,7 @@ export class Sandbox {
     let ok = false; await this.ctx.say([{ s: 'Pescador', t: 'Trabalhamos a noite toda e nada. Puxe a rede comigo: quando o sinal passar pela faixa clara, puxe!', r: 'cf. Lc 5:5', choices: [{ t: 'Lançar a rede (5 vezes)', then: [() => { ok = true; }] }, { t: 'Hoje não' }] }]);
     if (!ok) return; const el = document.getElementById('mini'), z = el.querySelector('.zone'), m = el.querySelector('.mark'), out = el.querySelector('.res'); el.classList.remove('hidden');
     const p = this.ctx.player, [px, pz] = townInfo.cafarnaum.pier; p.dismount(); p.pos.set(px, this.world.heightAt(px, pz), pz); p.heading = Math.PI / 2; p.yaw = p.heading + Math.PI; p.vel.set(0, 0, 0);
-    const J = { id: 'pesca', title: 'Puxe a rede na hora certa (E)', block: true, n: 0, fish: 0, t: 0, wait: 0.6 }; const next = () => { J.w = 0.26 - J.n * 0.03; J.a = 0.1 + Math.random() * (0.8 - J.w); J.v = 0.75 + J.n * 0.16; z.style.left = J.a * 100 + '%'; z.style.width = J.w * 100 + '%'; out.textContent = `Lance ${J.n + 1} de 5 · ${J.fish} peixes`; }; next();
+    const J = { id: 'pesca', title: `Puxe a rede na hora certa (${this.ctx.input.nome('e')})`, block: true, n: 0, fish: 0, t: 0, wait: 0.6 }; const next = () => { J.w = 0.26 - J.n * 0.03; J.a = 0.1 + Math.random() * (0.8 - J.w); J.v = 0.75 + J.n * 0.16; z.style.left = J.a * 100 + '%'; z.style.width = J.w * 100 + '%'; out.textContent = `Lance ${J.n + 1} de 5 · ${J.fish} peixes`; }; next();
     J.update = dt => { p.pose = POSE.TALK; p.vel.set(0, 0, 0); p.pos.x = px; p.pos.z = pz; const i = this.ctx.input; if (J.wait > 0) { J.wait -= dt; if (J.wait <= 0) { if (J.n >= 5) { const f = J.fish; if (f >= 10) { this.state.unlockCodex('pescaBC'); } return this.endJob(f > 0, f * TUNE.fish / 2 | 0, f >= 12 ? 'Rede cheia, quase se rompe!' : f ? `${f} peixes na rede` : 'Rede vazia'); } next(); } return; }
       J.t += dt * J.v; const q = 0.5 - 0.5 * Math.cos(J.t * Math.PI * 1.4); m.style.left = q * 100 + '%';
       if (i.hit('e') || i.hit(' ') || i.hit('attack')) { const c = Math.abs(q - J.a - J.w / 2) / (J.w / 2), g = c < 0.35 ? 4 : c < 1 ? 2 : 0; J.fish += g; J.n++; J.wait = 0.9; out.textContent = g === 4 ? 'Perfeito! +4' : g ? 'Boa! +2' : 'Escapou…'; this.ctx.audio.sfx?.(g ? 'splash' : 'swing'); } };
@@ -432,7 +432,7 @@ export class Sandbox {
     if (!all) { for (const c of this.crowds) if (!c.asleep) for (let i = 0; i < c.count; i++) if (c.state[i] < STATE.DOWN && ((this.stars && c.kind[i] === 1) || (c.kind[i] === 3 && c.state[i] === STATE.CHASE))) out.push({ x: c.px[i], z: c.pz[i], dot: '#ff4a34' }); for (const r of this.riders) out.push({ x: r.h.pos.x, z: r.h.pos.z, dot: '#ff4a34', size: 5.5 }); }
     return out;
   }
-  objective() { if (this.job) return this.job.title + (this.ctx.input.isTouch ? '' : '  ·  X desiste'); const n = this.story(); return n ? `${n.title}: ${n.motivo} (${n.hint})` : 'A história terminou. O mundo continua aberto.'; }
+  objective() { if (this.job) return this.job.title + (this.ctx.input.isTouch ? '' : `  ·  ${this.ctx.input.nome('x')} desiste`); const n = this.story(); return n ? `${n.title}: ${n.motivo} (${n.hint})` : 'A história terminou. O mundo continua aberto.'; }
 
   // ================================================================ Laço
   update(dt, t) {
@@ -483,13 +483,13 @@ export class Sandbox {
   }
   // Primeiro minuto: ensina fazendo, um passo por vez
   tutorial(p) {
-    const s = this.save, touch = this.ctx.input.isTouch, k = (a, b) => `<kbd>${touch ? b : a}</kbd>`; let h = '';
-    if (p.cart) { if (s.tip < 2) { s.tip = 2; this.tipT = this.tick; } if (p.cart.body.damage > 0.6 && !p.cart.broken) h = 'O carro está quase quebrando: pare e conserte (E, a pé)'; }
-    else if (s.tip === 0) { h = `${touch ? 'Use o direcional para andar e arraste a tela para olhar' : `${k('W A S D')} andar · ${k('Mouse')} olhar · ${k('Shift')} correr`}`; if (p.moving) this.tipT = (this.tipT ?? 0) + 1 / 60; if (this.tipT > 2) { s.tip = 1; this.tipT = 0; } }
-    else if (s.tip === 1) { h = `Chegue ao seu ${SPECIES[s.mount].name.toLowerCase()} (ponto azul) e monte: ${k('F', 'Montar')}`; if (p.mount || p.cart) { s.tip = 2; this.tipT = this.tick; } }
-    else if (s.tip === 2) { h = `Segure ${k('Shift', 'Correr')} para galopar. Siga a estrela dourada do minimapa ou procure um trabalho`; if (this.tick - this.tipT > 14) { s.tip = 3; this.tipT = this.tick; } }
-    else if (s.tip === 3) { h = `${k('M', 'Mapa')} abre o mapa: toque num lugar para marcar o destino. ${k('H', 'Chamar')} chama a montaria`; if (this.tick - this.tipT > 12) { s.tip = 4; } }
-    else if (!p.mount && !p.cart && !this.ctx.busy()) { const a = this.nearAnimal(), c = this.traffic.near(p.pos); if (c) h = c.broken ? '' : `${k('F', 'Montar')} ${this.traffic.label(c)}`; else if (a && !this.job) h = `${k('F', 'Montar')} ${a.owned ? 'Montar' : a.taken ? 'Montar' : 'Levar este animal (tem dono)'}`; }
+    const s = this.save, inp = this.ctx.input, touch = inp.isTouch, k = t => `<kbd>${inp.nome(t)}</kbd>`; let h = '';
+    if (p.cart) { if (s.tip < 2) { s.tip = 2; this.tipT = this.tick; } if (p.cart.body.damage > 0.6 && !p.cart.broken) h = 'O carro está quase quebrando: pare e conserte (' + inp.nome('e') + ', a pé)'; }
+    else if (s.tip === 0) { h = `${touch ? 'Use o direcional para andar e arraste a tela para olhar' : `${k('wasd')} andar · ${k('mouse')} olhar · ${k('shift')} correr`}`; if (p.moving) this.tipT = (this.tipT ?? 0) + 1 / 60; if (this.tipT > 2) { s.tip = 1; this.tipT = 0; } }
+    else if (s.tip === 1) { h = `Chegue ao seu ${SPECIES[s.mount].name.toLowerCase()} (ponto azul) e monte: ${k('f')}`; if (p.mount || p.cart) { s.tip = 2; this.tipT = this.tick; } }
+    else if (s.tip === 2) { h = `Segure ${k('shift')} para galopar. Siga a estrela dourada do minimapa ou procure um trabalho`; if (this.tick - this.tipT > 14) { s.tip = 3; this.tipT = this.tick; } }
+    else if (s.tip === 3) { h = `${k('m')} abre o mapa: toque num lugar para marcar o destino. ${k('h')} chama a montaria`; if (this.tick - this.tipT > 12) { s.tip = 4; } }
+    else if (!p.mount && !p.cart && !this.ctx.busy()) { const a = this.nearAnimal(), c = this.traffic.near(p.pos); if (c) h = c.broken ? '' : `${k('f')} ${this.traffic.label(c)}`; else if (a && !this.job) h = `${k('f')} ${a.owned ? 'Montar' : a.taken ? 'Montar' : 'Levar este animal (tem dono)'}`; }
     this.hud.setTip(h);
   }
 }

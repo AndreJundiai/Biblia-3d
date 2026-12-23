@@ -44,7 +44,8 @@
       <div id="chapter-list" class="hidden"></div>
       <div class="controls-help">
         <b>WASD</b> andar · <b>Mouse</b> olhar · <b>Shift</b> correr · <b>Espaço</b> pular · <b>Clique/Q</b> cajado · <b>C</b> agachar<br>
-        <b>F</b> montar · <b>H</b> assobiar · <b>E</b> interagir · <b>M</b> mapa · <b>K</b> celular · <b>B</b> Modo Exegeta · <b>J</b> códice · <b>X</b> desistir do trabalho · <b>Esc</b> pausa
+        <b>F</b> montar · <b>H</b> assobiar · <b>E</b> interagir · <b>M</b> mapa · <b>K</b> celular · <b>B</b> Modo Exegeta · <b>J</b> códice · <b>X</b> desistir do trabalho · <b>Esc</b> pausa<br>
+        <b>Controle</b> também funciona: ligue e aperte qualquer botão
       </div>
       <div class="loading" id="loading">Carregando…</div>
     </div>
@@ -106,7 +107,7 @@
     <div class="text"></div>
     <div class="ref"></div>
     <div class="choices"></div>
-    <div class="hint">Espaço / clique para continuar</div>
+    <div class="hint"></div>
   </div>
 
   <!-- Códice -->
@@ -139,6 +140,7 @@
       <button data-action="resume">Retomar</button>
       <button data-action="hub" class="story-only">Voltar ao mundo aberto</button>
       <button data-action="quality">Qualidade: <span id="quality-label">Alta</span></button>
+      <button data-action="resolucao">Resolução: <span id="resolucao-label">Automática</span></button>
       <button data-action="audio">Áudio: <span id="audio-label">Ligado</span></button>
       <button data-action="medidor">Medidor de desempenho: <span id="medidor-label">Desligado</span></button>
       <button data-action="title">Menu principal</button>
@@ -147,6 +149,7 @@
     <div id="diary"></div>
   </div>
 
+  <script src="js/aviso.js"></script>
   <script type="module" src="js/main.js"></script>
 </body>
 </html>
