@@ -31,6 +31,8 @@ import jundiai from './regions/jundiai.js';
 import { Kairos } from './ui/Kairos.js';
 import { amostra, ligaAmostra, refrescaLajes, ambiente, zeraPlacas } from './world/Amostra.js';
 import { vesteMateriais, plantaCapitulo } from './world/Cenario.js';
+import { aplicaOpcoes, painelOpcoes, opcoes, logica } from './core/Opcoes.js';
+import { Dicas, legendaSom } from './ui/Dicas.js';
 import { Medidor } from './ui/Medidor.js';
 import { NIVEIS as LEVELS, Regulador, detectar } from './core/Desempenho.js';
 import { STORY, nextStory } from './sandbox/content.js';
@@ -172,7 +174,7 @@ scene.add(lightningLight);
 const $ = s => document.querySelector(s);
 const ui = {
   fade: $('#fade'), title: $('#title-screen'), hud: $('#hud'), region: $('#region-name'), objective: $('#objective'),
-  prompt: $('#prompt'), toast: $('#toast'), card: $('#chapter-card'), codex: $('#codex'), kairos: $('#kairos'), map: $('#map'), pause: $('#pause'),
+  prompt: $('#prompt'), toast: $('#toast'), card: $('#chapter-card'), codex: $('#codex'), kairos: $('#kairos'), map: $('#map'), pause: $('#pause'), opcoes: $('#opcoes'),
   touch: $('#touch'),
 };
 let toastTimer = 0;
@@ -343,12 +345,13 @@ async function arrive(from) {
 function openPanel(el) {
   input.release();
   if (el === ui.pause) renderDiary();
-  for (const p of [ui.codex, ui.map, ui.pause, ui.kairos]) p.classList.toggle('hidden', p !== el);
+  for (const p of [ui.codex, ui.map, ui.pause, ui.kairos, ui.opcoes]) p.classList.toggle('hidden', p !== el);
   paused = true;
   input.enabled = false;
 }
 function closePanels(e) {
-  for (const p of [ui.codex, ui.map, ui.pause, ui.kairos]) p.classList.add('hidden');
+  if (!ui.opcoes.classList.contains('hidden') && ui.title.classList.contains('hidden')) return openPanel(ui.pause);   // das opções volta-se à pausa
+  for (const p of [ui.codex, ui.map, ui.pause, ui.kairos, ui.opcoes]) p.classList.add('hidden');
   if (ui.title.classList.contains('hidden')) { paused = false; input.enabled = true; if (e?.type === 'click') input.lock(); }
 }
 document.querySelectorAll('.panel .close').forEach(b => b.addEventListener('click', closePanels));
@@ -431,6 +434,7 @@ ui.pause.querySelectorAll('button[data-action]').forEach(b => b.addEventListener
   const a = b.dataset.action;
   if (a === 'resume') { closePanels(); input.lock(); }
   if (a === 'hub') { closePanels(); if (current?.id === 'jundiai') state.complete('jun_sinal'); if (current?.id !== 'terra') loadRegion('terra'); }
+  if (a === 'opcoes') { desenhaOpcoes(); openPanel(ui.opcoes); }
   if (a === 'quality') { const M = ['auto', ...LEVELS]; modo = M[(M.indexOf(modo) + 1) % M.length]; store.set('testemunha-quality', modo); if (modo === 'auto') { store.set('testemunha-auto', ''); quality = palpite(); } else quality = modo; regulador.reinicia(escalaInicial()); applyQuality(); bloom.strength = current?.bloom ?? QUALITY[quality].bloom; bloom.enabled = bloom.strength > 0; toast('Qualidade ' + QUALITY[quality].label.toLowerCase() + '. Capim e multidão mudam na próxima vez que você entrar.'); }
   if (a === 'resolucao') { resFixa = !resFixa; store.set('testemunha-resolucao', resFixa ? 'fixa' : 'auto'); regulador.reinicia(escalaInicial()); applyQuality(); }
   if (a === 'amostra') { ligaAmostra(!amostra.on); store.set('testemunha-amostra', amostra.on ? '1' : '0'); $('#amostra-label').textContent = amostra.on ? 'Ligada' : 'Desligada'; parado = 0; }
@@ -443,6 +447,12 @@ ui.pause.querySelectorAll('button[data-action]').forEach(b => b.addEventListener
     else { b.dataset.armed = '1'; b.textContent = 'Clique de novo para confirmar'; setTimeout(() => { delete b.dataset.armed; b.textContent = 'Apagar progresso'; }, 3000); }
   }
 }));
+
+// ------------------------------------------------------------------ Opções, dicas e legendas de som
+aplicaOpcoes(); const dicas = new Dicas(Object.assign(ctx, { ui }), $('#dica'));
+const desenhaOpcoes = painelOpcoes(ui.opcoes, { aviso: toast, reverDicas: () => dicas.zera(), mudou: k => { if (k === 'teclas') { input.keys.clear(); ui.prompt.dizendo = null; } if (k === 'corre' || k === 'agacha') input.correOn = input.agachaOn = false; } });
+$('#btn-opcoes').addEventListener('click', () => { desenhaOpcoes(); openPanel(ui.opcoes); });
+audio.onSom = (n, a) => legendaSom($('#sons'), n, a);
 
 // ------------------------------------------------------------------ Aparelho de entrada
 const mostraToque = () => ui.touch.classList.toggle('hidden', !input.isTouch || !ui.title.classList.contains('hidden'));
@@ -567,7 +577,7 @@ function tick(fixed) {
       (world.focus ||= new THREE.Vector3()).copy(player.pos);
       world.update(dt, elapsed);
       cast.update(dt, world, camera, player);
-      dialogue.update();
+      dialogue.update(); dicas.update(dt);
       // Interação
       if (!ctx.busy()) {
         const it = world.nearestInteractable(player.pos) || ctx.sandbox?.extra();
@@ -610,8 +620,8 @@ document.addEventListener('visibilitychange', () => {
 
 // Escape também fecha painéis quando o input do jogo está desabilitado
 addEventListener('keydown', e => {
-  const k = e.key.toLowerCase();
-  const open = [ui.codex, ui.map, ui.pause, ui.kairos].some(p => !p.classList.contains('hidden'));
+  const k = logica(e.key);
+  const open = [ui.codex, ui.map, ui.pause, ui.kairos, ui.opcoes].some(p => !p.classList.contains('hidden'));
   if (open && (k === 'escape' || (k === 'j' && !ui.codex.classList.contains('hidden')) || (k === 'm' && !ui.map.classList.contains('hidden')) || ((k === 'k' || k === 'b') && !ui.kairos.classList.contains('hidden')))) {
     e.stopPropagation();
     setTimeout(closePanels, 0);

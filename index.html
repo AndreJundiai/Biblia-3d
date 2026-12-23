@@ -40,12 +40,13 @@
         <button id="btn-new">Nova jornada</button>
         <button id="btn-continue" disabled>Continuar</button>
         <button id="btn-chapters">Escolher capítulo</button>
+        <button id="btn-opcoes">Opções e acessibilidade</button>
       </div>
       <div id="chapter-list" class="hidden"></div>
       <div class="controls-help">
         <b>WASD</b> andar · <b>Mouse</b> olhar · <b>Shift</b> correr · <b>Espaço</b> pular · <b>Clique/Q</b> cajado · <b>C</b> agachar<br>
         <b>F</b> montar · <b>H</b> assobiar · <b>E</b> interagir · <b>M</b> mapa · <b>K</b> celular · <b>B</b> Modo Exegeta · <b>J</b> códice · <b>X</b> desistir do trabalho · <b>Esc</b> pausa<br>
-        <b>Controle</b> também funciona: ligue e aperte qualquer botão
+        <b>Controle</b> também funciona: ligue e aperte qualquer botão. As teclas podem ser trocadas em Opções
       </div>
       <div class="loading" id="loading">Carregando…</div>
     </div>
@@ -76,6 +77,8 @@
     </div>
     <div id="mini" class="hidden"><div class="res"></div><div class="track"><div class="zone"></div><div class="mark"></div></div></div>
     <div id="subtitle"></div>
+    <div id="sons" class="hidden" aria-hidden="true"></div>
+    <div id="dica" class="hidden" role="status"></div>
     <div id="banner"><b></b><span></span></div>
     <div id="prompt" class="hidden"></div>
     <div id="toast"></div>
@@ -134,11 +137,18 @@
   </div>
 
   <!-- Pausa -->
+  <!-- Opções -->
+  <div id="opcoes" class="panel hidden">
+    <div class="panel-head"><h2>Opções e acessibilidade</h2><button class="close" aria-label="Fechar">✕</button></div>
+    <div class="o-corpo"></div>
+  </div>
+
   <div id="pause" class="panel hidden">
     <div class="panel-head"><h2>Pausa</h2><button class="close">✕</button></div>
     <div class="menu">
       <button data-action="resume">Retomar</button>
       <button data-action="hub" class="story-only">Voltar ao mundo aberto</button>
+      <button data-action="opcoes">Opções e acessibilidade</button>
       <button data-action="quality">Qualidade: <span id="quality-label">Alta</span></button>
       <button data-action="resolucao">Resolução: <span id="resolucao-label">Automática</span></button>
       <button data-action="amostra">Imagem nova: <span id="amostra-label">Ligada</span></button>

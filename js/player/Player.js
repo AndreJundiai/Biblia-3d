@@ -1,5 +1,6 @@
 // Controlador do jogador (a "Testemunha"): terceira pessoa com corrida, pulo, golpe de cajado,
 // montarias (jumento, cavalo, camelo), barco, furtividade e câmera que desvia de paredes.
+import { valor } from '../core/Opcoes.js';
 import * as THREE from 'three';
 import { makeFigure, POSE, HAND, COVER } from '../characters/Humanoid.js';
 import { cast } from '../characters/People.js';
@@ -179,8 +180,8 @@ export class Player {
     const inp = this.input;
     const moved = Math.abs(inp.mouseDX) + Math.abs(inp.mouseDY) > 0;
     const sens = this.world?.lookSensitivity ?? 1;
-    this.yaw -= inp.mouseDX * 0.0032 * sens;
-    this.pitch = clamp(this.pitch + inp.mouseDY * 0.0026 * sens, -0.35, 1.2);
+    this.yaw -= inp.mouseDX * 0.0032 * sens * valor.olhar();
+    this.pitch = clamp(this.pitch + inp.mouseDY * 0.0026 * sens * valor.olhar() * valor.vertical(), -0.35, 1.2);
     this.dist = clamp(this.dist + inp.wheel * 0.8, 3, this.boat ? 24 : 16);
     this.lookIdle = moved ? 0 : this.lookIdle + dt;
     this.stun = Math.max(0, this.stun - dt);
@@ -216,7 +217,7 @@ export class Player {
   }
 
   gravity(g, dt, jump) {
-    if (jump && !this.air) { this.vy = jump; this.air = true; }
+    if (jump && (!this.air || this.beira > 0)) { this.vy = jump; this.air = true; this.pulo = this.beira = 0; }
     if (this.air || g.h < this.pos.y - 0.35) {
       this.air = true;
       this.vy -= 20 * dt;
@@ -239,8 +240,10 @@ export class Player {
     const ex = dx - this.vel.x, ez = dz - this.vel.z, el = Math.hypot(ex, ez), q = el > 1e-4 ? Math.min(1, Math.max(rate / el, this.air ? 0 : dt * 6)) : 0;
     this.vel.x += ex * q; this.vel.z += ez * q;
     this.knock.multiplyScalar(Math.exp(-dt * 5));
+    // Pulo apertado um pouco antes de tocar o chão, ou logo depois de sair da beirada, ainda vale
+    this.pulo = inp.hit(' ') ? 0.13 : (this.pulo ?? 0) - dt; this.beira = this.air ? (this.beira ?? 0) - dt : 0.1;
     const g = this.slide(this.pos.x + (this.vel.x + this.knock.x) * dt, this.pos.z + (this.vel.z + this.knock.z) * dt, RADIUS);
-    this.gravity(g, dt, inp.hit(' ') && this.stun <= 0 && !crouch ? 6.6 : 0);
+    this.gravity(g, dt, this.pulo > 0 && this.stun <= 0 && !crouch ? 6.6 : 0);
 
     const hv = Math.hypot(this.vel.x, this.vel.z);
     if (this.strikeT > 0 && mv.x === 0 && mv.y === 0) this.heading += wrap(this.yaw + Math.PI - this.heading) * Math.min(1, dt * 14);
@@ -390,6 +393,12 @@ export class Player {
     let d = this.dist + (this.cart ? Math.min(3, Math.abs(this.cart.speed) * 0.28) : 0);
     if (w) {
       d = w.clearance(look.x, look.y, look.z, dir.x, dir.y, dir.z, d);
+      // Não entra em carro nem animal parado atrás do jogador
+      const h2 = Math.hypot(dir.x, dir.z); if (h2 > 0.3) for (const m of w.movers) {
+        if (m.owner === this.cart && m.owner || m.owner === this.mount && m.owner) continue; const mx = m.x - look.x, mz = m.z - look.z; if (mx * mx + mz * mz > 90) continue;
+        const ux = dir.x / h2, uz = dir.z / h2, s = mx * ux + mz * uz, q = m.r + 0.35, p2 = mx * mx + mz * mz - s * s; if (s < q || p2 > q * q) continue;
+        const e = (s - Math.sqrt(q * q - p2)) / h2; if (e > 0.6 && e < d && look.y + dir.y * e < this.pos.y + 2.4) d = Math.max(0.9, e);
+      }
       // Encurta diante de encostas
       for (let k = 1; k <= 6; k++) {
         const s = d * k / 6, gy = w.heightAt(look.x + dir.x * s, look.z + dir.z * s) + 0.35;
@@ -406,14 +415,15 @@ export class Player {
       if (w.water && c.y < w.water.level + 0.6) c.y = w.water.level + 0.6;
     }
     this.camPos.copy(c);
+    if (this.shake > (this.shake0 ?? 0) + 0.05) this.input.vibra(Math.min(1, this.shake * 1.6)); this.shake0 = this.shake;
     if (this.shake > 0) {
       this.shake = Math.max(0, this.shake - dt);
-      const s = Math.min(1, this.shake) * 0.3;
+      const s = Math.min(1, this.shake) * 0.3 * valor.tremor();
       c.x += (Math.random() - 0.5) * s;
       c.y += (Math.random() - 0.5) * s;
     }
     // Leve abertura de campo em alta velocidade
-    const fast = this.mount?.speed ?? this.cart?.speed ?? 0, fov = 60 + Math.min(12, Math.max(0, fast - 5) * 1.5);
+    const fast = this.mount?.speed ?? this.cart?.speed ?? 0, fov = 60 + Math.min(12, Math.max(0, fast - 5) * 1.5) * valor.tremor();
     if (Math.abs(this.camera.fov - fov) > 0.05) { this.camera.fov += (fov - this.camera.fov) * Math.min(1, dt * 3); this.camera.updateProjectionMatrix(); }
     this.camera.lookAt(look);
   }

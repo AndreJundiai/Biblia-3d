@@ -1,5 +1,6 @@
 // Regras do mundo aberto: suspeita e soldados, salteadores, montarias, viajantes, comércio,
 // trabalhos e vida das cidades. Nada aqui é letal: quem cai se levanta.
+import { opcoes } from '../core/Opcoes.js';
 import * as THREE from 'three';
 import { TUNE } from './config.js';
 import { TOWNS, ROADS, TRACK, roadAt, roadDist, placeName, jordanX, terraHeight } from './geography.js';
@@ -483,7 +484,7 @@ export class Sandbox {
   }
   // Primeiro minuto: ensina fazendo, um passo por vez
   tutorial(p) {
-    const s = this.save, inp = this.ctx.input, touch = inp.isTouch, k = t => `<kbd>${inp.nome(t)}</kbd>`; let h = '';
+    const s = this.save, inp = this.ctx.input, touch = inp.isTouch, k = t => `<kbd>${inp.nome(t)}</kbd>`; let h = ''; if (opcoes.dicas && s.tip < 4) s.tip = 4;
     if (p.cart) { if (s.tip < 2) { s.tip = 2; this.tipT = this.tick; } if (p.cart.body.damage > 0.6 && !p.cart.broken) h = 'O carro está quase quebrando: pare e conserte (' + inp.nome('e') + ', a pé)'; }
     else if (s.tip === 0) { h = `${touch ? 'Use o direcional para andar e arraste a tela para olhar' : `${k('wasd')} andar · ${k('mouse')} olhar · ${k('shift')} correr`}`; if (p.moving) this.tipT = (this.tipT ?? 0) + 1 / 60; if (this.tipT > 2) { s.tip = 1; this.tipT = 0; } }
     else if (s.tip === 1) { h = `Chegue ao seu ${SPECIES[s.mount].name.toLowerCase()} (ponto azul) e monte: ${k('f')}`; if (p.mount || p.cart) { s.tip = 2; this.tipT = this.tick; } }

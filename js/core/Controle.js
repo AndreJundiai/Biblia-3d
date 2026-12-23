@@ -16,6 +16,7 @@ export class Controle {
     addEventListener('gamepaddisconnected', () => { this.solta(); this.agacha = this.trava = false; input.onControle?.(false); });
   }
   solta() { this.x = this.y = 0; this.corre = false; this.teclas.clear(); this.antes = []; }
+  treme(f) { try { this.pega()?.vibrationActuator?.playEffect?.('dual-rumble', { duration: 80 + f * 160, strongMagnitude: Math.min(1, f), weakMagnitude: Math.min(1, f * 0.7) })?.catch?.(() => {}); } catch { /* sem motor */ } }
   // Dentro de molduras o navegador pode proibir a leitura
   pega() { if (this.nega) return null; try { return [...(navigator.getGamepads?.() ?? [])].find(g => g?.connected && g.mapping === 'standard') ?? null; } catch { this.nega = true; return null; } }
   static vara(x = 0, y = 0) { const l = Math.hypot(x, y); if (l < MORTO) return [0, 0]; const k = Math.min(1, (l - MORTO) / (0.95 - MORTO)) / l; return [x * k, y * k]; }

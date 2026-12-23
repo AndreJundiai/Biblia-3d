@@ -1,8 +1,9 @@
 // Entrada unificada: teclado, mouse (olhar livre com trava de ponteiro, ou arrastar), toque e controle.
 // `device` é o último usado; a tela troca botões e nomes de teclas junto.
 import { Controle } from './Controle.js';
+import { logica, nomeTecla, opcoes } from './Opcoes.js';
 const TOQUE = { e: 'Agir', attack: 'Golpe', ' ': 'Pular', shift: 'Correr', c: 'Agachar', x: 'Desistir', f: 'Montar', h: 'Chamar', v: 'Câmera', m: 'Mapa', wasd: 'Direcional', mouse: 'Arrastar a tela' };
-const TECLADO = { ' ': 'Espaço', attack: 'Clique', shift: 'Shift', wasd: 'W A S D', mouse: 'Mouse' };
+const TECLADO = { attack: 'Clique', mouse: 'Mouse' };
 export class Input {
   constructor(canvas) {
     this.canvas = canvas;
@@ -22,12 +23,12 @@ export class Input {
     window.addEventListener('keydown', e => {
       if (e.repeat) return;
       if (!['INPUT', 'SELECT'].includes(e.target?.tagName) && e.key !== 'Unidentified') this.usa('teclado');
-      const k = e.key.toLowerCase();
+      const k = logica(e.key); if (!k) return;
       this.keys.add(k);
       this.pressed.add(k);
       if ([' ', 'arrowup', 'arrowdown', 'tab'].includes(k) && e.target?.tagName !== 'BUTTON') e.preventDefault();
     });
-    window.addEventListener('keyup', e => this.keys.delete(e.key.toLowerCase()));
+    window.addEventListener('keyup', e => this.keys.delete(logica(e.key)));
     window.addEventListener('blur', () => this.keys.clear());
 
     canvas.addEventListener('pointerdown', e => {
@@ -69,8 +70,15 @@ export class Input {
     this.onDevice?.(d);
   }
   // Nome do comando no aparelho em uso: tecla, botão da tela ou botão do controle
-  nome(k) { return (this.device === 'toque' ? TOQUE[k] : this.device === 'controle' ? this.pad.nomes[k] : TECLADO[k]) ?? k.toUpperCase(); }
-  update(dt) { this.pad.update(Math.min(dt, 0.05)); }
+  nome(k) { return (this.device === 'toque' ? TOQUE[k] : this.device === 'controle' ? this.pad.nomes[k] : k === 'wasd' ? ['w', 'a', 's', 'd'].map(nomeTecla).join(' ') : TECLADO[k] ?? nomeTecla(k)) ?? k.toUpperCase(); }
+  update(dt) {
+    this.pad.update(Math.min(dt, 0.05)); if (!this.enabled) return;
+    // "Ligar e desligar": a corrida se desfaz ao parar; agachar fica até apertar de novo
+    if (opcoes.corre && this.device === 'teclado') { if (this.pressed.has('shift')) this.correOn = !this.correOn; const m = this.moveVector(); if (!m.x && !m.y) this.correOn = false; }
+    if (opcoes.agacha && this.device === 'teclado' && (this.pressed.has('c') || this.pressed.has('control'))) this.agachaOn = !this.agachaOn;
+  }
+  // Tremida no controle ou no celular (força 0..1)
+  vibra(f) { if (opcoes.vibra) return; if (this.device === 'controle') this.pad.treme(f); else if (this.device === 'toque') try { navigator.vibrate?.(20 + f * 60); } catch { /* bloqueado na moldura */ } }
 
   // Só pode ser chamada a partir de um clique
   lock() {
@@ -143,8 +151,8 @@ export class Input {
     return { x, y };
   }
 
-  running() { return this.down('shift') || this.touchRun || (this.enabled && this.pad.corre); }
-  crouching() { return this.down('control') || this.down('c') || (this.enabled && (this.touchCrouch || this.pad.agacha)); }
+  running() { return (opcoes.corre && this.device === 'teclado' ? this.enabled && !!this.correOn : this.down('shift')) || this.touchRun || (this.enabled && this.pad.corre); }
+  crouching() { return (opcoes.agacha && this.device === 'teclado' ? this.enabled && !!this.agachaOn : this.down('control') || this.down('c')) || (this.enabled && (this.touchCrouch || this.pad.agacha)); }
 
   endFrame() {
     this.pressed.clear();

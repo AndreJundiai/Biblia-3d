@@ -1,4 +1,5 @@
 // HUD do mundo aberto: saúde, denários, suspeita, minimapa giratório, cronômetro e mapa grande.
+import { opcoes } from '../core/Opcoes.js';
 import { mapArt, SIZE, HALF, LABELS } from './geography.js';
 
 const ICON = {
@@ -29,6 +30,12 @@ export function drawIcon(g, name, x, y, r, disc = true) {
   ICON[name]?.(g, r); g.restore();
 }
 
+// Pontos do mapa: além da cor, a forma diz o que é (soldado é triângulo, carro é quadrado, o resto é círculo)
+const DALTO = { '#7fe07a': '#f0e442', '#6fb7ff': '#56b4e9', '#c99aff': '#cc79a7' };
+function ponto(g, cor, x, y, r) {
+  const guarda = /^#ff[0-6]/.test(cor), carro = cor === '#7fe07a'; g.fillStyle = opcoes.cores ? guarda ? '#d55e00' : DALTO[cor] ?? cor : cor; g.beginPath();
+  if (guarda) { g.moveTo(x, y - r * 1.5); g.lineTo(x + r * 1.4, y + r); g.lineTo(x - r * 1.4, y + r); g.closePath(); } else if (carro) g.rect(x - r, y - r, r * 2, r * 2); else g.arc(x, y, r, 0, 7); g.fill();
+}
 export class HUD {
   constructor(sb) {
     this.sb = sb;
@@ -69,7 +76,7 @@ export class HUD {
     const put = (x, z, fn, clampIt) => { let [u, v] = to(x, z); const d = Math.hypot(u, v), lim = R - 15; if (d > lim) { if (!clampIt) return; u *= lim / d; v *= lim / d; } fn(R + u, R + v); };
     for (const b of sb.blips()) {
       if (b.r) { g.save(); g.beginPath(); g.arc(R, R, R - 3, 0, 7); g.clip(); const [u, v] = to(b.x, b.z); g.fillStyle = 'rgba(255,220,120,.3)'; g.beginPath(); g.arc(R + u, R + v, b.r * S, 0, 7); g.fill(); g.restore(); continue; }
-      put(b.x, b.z, (x, y) => { if (b.dot) { g.fillStyle = b.dot; g.strokeStyle = '#1a1006'; g.lineWidth = 1.5; g.beginPath(); g.arc(x, y, b.size || 4, 0, 7); g.fill(); g.stroke(); } else drawIcon(g, b.icon, x, y, W * 0.038); }, b.far);
+      put(b.x, b.z, (x, y) => { if (b.dot) { g.strokeStyle = '#1a1006'; g.lineWidth = 1.5; ponto(g, b.dot, x, y, b.size || 4); g.stroke(); } else drawIcon(g, b.icon, x, y, W * 0.038); }, b.far);
     }
     // Seta do jogador, norte e moldura
     g.save(); g.translate(R, R); g.rotate(yaw + Math.PI - p.heading); g.fillStyle = '#fff'; g.strokeStyle = '#1a1006'; g.lineWidth = 2; g.beginPath(); g.moveTo(0, -11); g.lineTo(8, 9); g.lineTo(0, 4); g.lineTo(-8, 9); g.closePath(); g.fill(); g.stroke(); g.restore();
@@ -83,7 +90,7 @@ export class HUD {
     const v = g.createRadialGradient(S / 2, S / 2, S * 0.4, S / 2, S / 2, S * 0.75); v.addColorStop(0, 'rgba(60,35,10,0)'); v.addColorStop(1, 'rgba(60,35,10,.5)'); g.fillStyle = v; g.fillRect(0, 0, S, S);
     g.textAlign = 'center'; g.textBaseline = 'middle';
     for (const l of LABELS) { g.font = l.big ? 'bold 17px Georgia' : l.sea ? 'italic 15px Georgia' : '15px Georgia'; g.lineWidth = 4; g.strokeStyle = l.sea ? 'rgba(30,60,70,.6)' : 'rgba(255,240,205,.8)'; g.fillStyle = l.sea ? '#e8f4f4' : l.big ? '#3a1c08' : 'rgba(80,50,20,.75)'; g.strokeText(l.n, X(l.x), X(l.z)); g.fillText(l.n, X(l.x), X(l.z)); }
-    for (const b of sb.blips(true)) { if (b.r) { g.fillStyle = 'rgba(255,220,120,.35)'; g.beginPath(); g.arc(X(b.x), X(b.z), b.r * k, 0, 7); g.fill(); } else if (b.dot) { g.fillStyle = b.dot; g.beginPath(); g.arc(X(b.x), X(b.z), 4, 0, 7); g.fill(); } else drawIcon(g, b.icon, X(b.x), X(b.z), b.icon === 'historia' || b.icon === 'kairos' || b.icon === 'destino' ? 12 : 8.5); }
+    for (const b of sb.blips(true)) { if (b.r) { g.fillStyle = 'rgba(255,220,120,.35)'; g.beginPath(); g.arc(X(b.x), X(b.z), b.r * k, 0, 7); g.fill(); } else if (b.dot) { ponto(g, b.dot, X(b.x), X(b.z), 4); } else drawIcon(g, b.icon, X(b.x), X(b.z), b.icon === 'historia' || b.icon === 'kairos' || b.icon === 'destino' ? 12 : 8.5); }
     const p = sb.ctx.player; g.save(); g.translate(X(p.pos.x), X(p.pos.z)); g.rotate(Math.PI - p.heading); g.fillStyle = '#fff'; g.strokeStyle = '#1a1006'; g.lineWidth = 2.5; g.beginPath(); g.moveTo(0, -14); g.lineTo(10, 11); g.lineTo(0, 5); g.lineTo(-10, 11); g.closePath(); g.fill(); g.stroke(); g.restore();
   }
 }

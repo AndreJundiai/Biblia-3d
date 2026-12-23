@@ -131,6 +131,7 @@ export class AudioEngine {
   }
 
   shofar() {
+    this.onSom?.('chifre');
     if (!this.ctx || !this.enabled) return;
     const ctx = this.ctx, t = ctx.currentTime;
     const o = ctx.createOscillator(); o.type = 'sawtooth';
@@ -148,6 +149,7 @@ export class AudioEngine {
   }
 
   rumble(seconds = 3) {
+    this.onSom?.('estrondo');
     if (!this.ctx || !this.enabled) return;
     const ctx = this.ctx, t = ctx.currentTime;
     const src = ctx.createBufferSource(); src.buffer = this.noiseBuffer(seconds + 1);
@@ -177,6 +179,7 @@ export class AudioEngine {
     o.connect(g); g.connect(this.dry); g.connect(this.reverb); o.start(t); o.stop(t + dur + 0.02);
   }
   sfx(n, a) {
+    this.onSom?.(n, a);
     if (!this.ctx || !this.enabled) return;
     switch (n) {
       case 'swing': this.noise(900, 0.16, 0.25); break;
@@ -197,7 +200,7 @@ export class AudioEngine {
   }
   step(v) { if (this.ctx && this.enabled) this.noise(v > 5 ? 520 : 380, 0.07, v > 5 ? 0.16 : 0.09, 'lowpass'); }
   wheel(v, slip = 0) { if (this.ctx && this.enabled) { this.noise(150 + v * 22, 0.2, 0.05 + Math.min(0.09, v * 0.012), 'lowpass'); if (slip > 0.25) this.noise(1400, 0.16, slip * 0.12, 'bandpass'); else if (Math.random() < 0.12) this.tone(240 + Math.random() * 90, 180, 0.16, 0.018, 'sawtooth'); } }
-  crash(v) { if (this.ctx && this.enabled) { const g = Math.min(0.5, 0.12 + v * 0.04); this.noise(700, 0.22, g, 'lowpass'); this.tone(90, 40, 0.18, g, 'triangle'); this.noise(2400, 0.08, g * 0.5, 'bandpass'); } }
+  crash(v) { this.onSom?.('batida'); if (this.ctx && this.enabled) { const g = Math.min(0.5, 0.12 + v * 0.04); this.noise(700, 0.22, g, 'lowpass'); this.tone(90, 40, 0.18, g, 'triangle'); this.noise(2400, 0.08, g * 0.5, 'bandpass'); } }
   hoof(hard) { if (this.ctx && this.enabled) { this.tone(hard ? 170 : 120, 60, 0.07, hard ? 0.22 : 0.15, 'triangle'); this.noise(900, 0.04, 0.1); } }
   voice() { if (this.ctx && this.enabled) for (let i = 0; i < 3; i++) this.tone(150 + Math.random() * 60, 130 + Math.random() * 70, 0.12, 0.09, 'triangle', i * 0.13); }
 
