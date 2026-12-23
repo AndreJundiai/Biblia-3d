@@ -2,6 +2,14 @@
 // Os construtores avisam o que nunca se move com world.fixed(obj); quem se move leva userData.moves = true.
 import * as THREE from 'three';
 
+// Defeito do Three.js r170: ele procura `colorTexture`, mas o lote guarda `_colorsTexture`; sem isto, todo lote sem cor
+// própria recalcula os parâmetros do shader em cada quadro.
+if (!('colorTexture' in THREE.BatchedMesh.prototype)) Object.defineProperty(THREE.BatchedMesh.prototype, 'colorTexture', { get() { return this._colorsTexture; } });
+// O material de sombra interno é um só para tudo e também refaz a conta ao alternar entre tipos de peça: um por tipo resolve.
+const depth = {}, depthOf = k => depth[k] ||= new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
+for (const [C, k] of [[THREE.InstancedMesh, 'I'], [THREE.SkinnedMesh, 'S'], [THREE.BatchedMesh, 'B']])
+  Object.defineProperty(C.prototype, 'customDepthMaterial', { configurable: true, get() { return this._depth ?? depthOf(k + (this.instanceColor || this._colorsTexture ? 'c' : '')); }, set(m) { this._depth = m; } });
+
 const CELL = 48, _n = new THREE.Matrix3(), _v = new THREE.Vector3();
 
 function join(list) {

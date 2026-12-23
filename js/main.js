@@ -4,7 +4,6 @@ import * as THREE from 'three';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
-import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
 import { SMAAPass } from 'three/addons/postprocessing/SMAAPass.js';
@@ -77,15 +76,18 @@ let ao = null, smaa = null;                    // só no nível ultra
 composer.addPass(new RenderPass(scene, camera));
 const bloom = new UnrealBloomPass(new THREE.Vector2(512, 512), 0.2, 0.6, 0.85);
 composer.addPass(bloom);
-composer.addPass(new OutputPass());
 // Gradação de cor cinematográfica: contraste suave, sombras frias/luzes quentes, vinheta e grão de filme
-const grade = new ShaderPass({
-  uniforms: { tDiffuse: { value: null }, uTime: { value: 0 }, uVignette: { value: 0.9 }, uGrain: { value: 0.035 } },
-  vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+// No mesmo passe, tone mapping e sRGB: um passe de tela cheia a menos em todos os níveis
+const grade = new ShaderPass(new THREE.RawShaderMaterial({
+  uniforms: { toneMappingExposure: { value: 1 }, tDiffuse: { value: null }, uTime: { value: 0 }, uVignette: { value: 0.9 }, uGrain: { value: 0.035 } },
+  vertexShader: `precision highp float; uniform mat4 modelViewMatrix, projectionMatrix; attribute vec3 position; attribute vec2 uv; varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
   fragmentShader: `
+    precision highp float;
+    #include <tonemapping_pars_fragment>
+    #include <colorspace_pars_fragment>
     uniform sampler2D tDiffuse; uniform float uTime; uniform float uVignette; uniform float uGrain; varying vec2 vUv;
     void main(){
-      vec3 c = texture2D(tDiffuse, vUv).rgb;
+      vec3 c = sRGBTransferOETF(vec4(ACESFilmicToneMapping(texture2D(tDiffuse, vUv).rgb), 1.0)).rgb;
       float l = dot(c, vec3(0.299, 0.587, 0.114));
       c = mix(vec3(l), c, 1.12);                                 // saturação
       c = c + (c - 0.5) * 0.08;                                  // contraste
@@ -96,7 +98,7 @@ const grade = new ShaderPass({
       c += (g - 0.5) * uGrain;
       gl_FragColor = vec4(clamp(c, 0.0, 1.0), 1.0);
     }`,
-});
+}));
 composer.addPass(grade);
 
 function applyQuality() {
@@ -245,6 +247,16 @@ const ctx = {
   },
 };
 
+// Compila na mesma condição em que a cena será desenhada (alvo do composer); direto na tela, o Three.js faria outra versão de cada shader.
+// Onde o navegador compila em paralelo, espera sem travar a página.
+let compilando = false;                         // desenhar agora obrigaria a esperar cada shader na hora
+async function prepararShaders(max = 8000) {
+  const antes = renderer.getRenderTarget(); renderer.setRenderTarget(composer.renderTarget2);
+  const mats = renderer.compile(scene, camera); renderer.setRenderTarget(antes); if (!mats) return;
+  const t = performance.now(), falta = () => { for (const m of mats) { const p = renderer.properties.get(m).currentProgram; if (p && !p.isReady()) return true; } return false; };
+  compilando = true; while (falta() && performance.now() - t < max) await sleep(30); compilando = false;
+}
+
 let slow = 0;
 async function loadRegion(id, { white = false } = {}) {
   const r = REGION_BY_ID[id] || terra, from = current?.id;
@@ -282,7 +294,7 @@ async function loadRegion(id, { white = false } = {}) {
   $('#loading-tip').textContent = '';
   env.update(0, player.pos);
   // Compila shaders antes de revelar a cena (evita engasgos)
-  renderer.compile(scene, camera);
+  await prepararShaders();
   refreshHUD();
   await sleep(150);
   loading = false;
@@ -529,8 +541,7 @@ function tick(fixed) {
       if (!ctx.busy()) {
         const it = world.nearestInteractable(player.pos) || ctx.sandbox?.extra();
         if (it) {
-          ui.prompt.innerHTML = `<kbd>${input.isTouch ? 'Agir' : 'E'}</kbd>`;
-          ui.prompt.appendChild(document.createTextNode(it.label));
+          if (ui.prompt.dizendo !== it.label) { ui.prompt.dizendo = it.label; ui.prompt.innerHTML = `<kbd>${input.isTouch ? 'Agir' : 'E'}</kbd>`; ui.prompt.append(it.label); }
           ui.prompt.classList.remove('hidden');
           if (input.hit('e')) { ui.prompt.classList.add('hidden'); Promise.resolve(it.action()).then(refreshHUD); }
         } else ui.prompt.classList.add('hidden');
@@ -553,10 +564,10 @@ function tick(fixed) {
     if (input.pressed.has('escape')) closePanels();
   }
   input.endFrame();
-  grade.uniforms.uTime.value = elapsed % 100;
+  grade.uniforms.uTime.value = elapsed % 100; grade.uniforms.toneMappingExposure.value = renderer.toneMappingExposure;
   // Em pausa a imagem não muda: desenha três quadros e para
   parado = paused && !loading && ui.title.classList.contains('hidden') ? parado + 1 : 0;
-  if (!fixed && parado <= 3) { medidor.antes(); renderer.shadowMap.autoUpdate = quality !== 'baixa'; if (quality === 'baixa' && (shadowTick ^= 1)) renderer.shadowMap.needsUpdate = true;   // no nível baixo, sombras a cada dois quadros
+  if (!fixed && parado <= 3 && !compilando) { medidor.antes(); renderer.shadowMap.autoUpdate = quality !== 'baixa'; if (quality === 'baixa' && (shadowTick ^= 1)) renderer.shadowMap.needsUpdate = true;   // no nível baixo, sombras a cada dois quadros
     meter?.push(raw); composer.writeBuffer = composer.renderTarget1; composer.readBuffer = composer.renderTarget2; composer.render(dt); medidor.depois(); }   // a cena sempre no alvo que tem profundidade
 }
 
@@ -585,7 +596,7 @@ const people = cast.load().catch(e => console.warn('Modelos do Blender não carr
   galileia.build(ctx); world.bake();
   player.spawn(world, -14, 8, 0);
   player.model.visible = false;
-  renderer.compile(scene, camera);
+  await prepararShaders();
   resize();
   frame();
   $('#loading').textContent = '';

@@ -366,7 +366,7 @@ export function buildNature(world, scale = 1) {
     m.castShadow = m.receiveShadow = true; m.computeBoundingSphere();
     world.add(m); list.push([m, (+ci + 0.5) * C - HALF, (+cj + 0.5) * C - HALF, k === 'arbusto' ? 260 : k === 'pedra' ? 420 : 680]);
   }
-  world.onUpdate(dt => { wind.value += dt; const f = world.focus; if (f) for (const [m, x, z, R] of list) m.visible = Math.hypot(f.x - x, f.z - z) < R; });
+  world.onUpdate(dt => { wind.value += dt; const f = world.focus; if (f) for (let i = 0; i < list.length; i++) { const l = list[i], dx = f.x - l[1], dz = f.z - l[2]; l[0].visible = dx * dx + dz * dz < l[3] * l[3]; } });
 }
 const SIZE_IN = 1490;
 const wind = { value: 0 };

@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { Sky } from 'three/addons/objects/Sky.js';
 import { clamp, lerp, smoothstep } from '../core/Noise.js';
 
+const NIGHT = new THREE.Color(0x0d1220), DUSK = new THREE.Color(0xd98a55), STORM = new THREE.Color(0x3a3a40), MOON = new THREE.Vector3(-40, 80, 30);
 const LATITUDE = 31.8 * Math.PI / 180;
 
 export class Environment {
@@ -192,7 +193,7 @@ export class Environment {
     this.sun.castShadow = day > 0.05;
 
     const night = 1 - day;
-    this.moon.position.copy(focus).add(new THREE.Vector3(-40, 80, 30));
+    this.moon.position.copy(focus).add(MOON);
     this.moon.target.position.copy(focus);
     this.moon.intensity = night * 2.6;
     this.hemi.intensity = lerp(0.95, 0.75, day) * (1 - dark * 0.6);
@@ -222,12 +223,8 @@ export class Environment {
       this.sun.castShadow = true;
       return;
     }
-    const fogDay = this.fogTint.clone();
-    const fogNight = new THREE.Color(0x0d1220);
-    const fogDusk = new THREE.Color(0xd98a55);
-    const c = fogNight.clone().lerp(fogDay, day).lerp(fogDusk, dusk * 0.5);
-    c.lerp(new THREE.Color(0x3a3a40), this.overcast * 0.6).multiplyScalar(1 - this.darkness * 0.85);
-    this.scene.fog.color.copy(c);
+    const c = this.scene.fog.color.copy(NIGHT).lerp(this.fogTint, day).lerp(DUSK, dusk * 0.5);
+    c.lerp(STORM, this.overcast * 0.6).multiplyScalar(1 - this.darkness * 0.85);
     this.scene.fog.density = this.baseFog * (1 + this.overcast * 2.5 + this.darkness * 2);
   }
 }

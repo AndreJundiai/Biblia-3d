@@ -114,10 +114,14 @@ export class AudioEngine {
     const ctx = this.ctx;
     const sr = ctx.sampleRate, len = Math.floor(sr * 2.2);
     const period = Math.max(2, Math.floor(sr / freq));
-    const buf = ctx.createBuffer(1, len, sr);
-    const d = buf.getChannelData(0);
-    for (let i = 0; i < period; i++) d[i] = Math.random() * 2 - 1;
-    for (let i = period; i < len; i++) d[i] = (d[i - period] + d[i - period + 1]) * 0.497;
+    // Duas gravações por nota, calculadas uma vez só
+    const notas = (this.notas ||= new Map()), key = period * 2 + (Math.random() < 0.5 ? 1 : 0); let buf = notas.get(key);
+    if (!buf) {
+      buf = ctx.createBuffer(1, len, sr); const d = buf.getChannelData(0);
+      for (let i = 0; i < period; i++) d[i] = Math.random() * 2 - 1;
+      for (let i = period; i < len; i++) d[i] = (d[i - period] + d[i - period + 1]) * 0.497;
+      notas.set(key, buf);
+    }
     const src = ctx.createBufferSource(); src.buffer = buf;
     const g = ctx.createGain(); g.gain.value = vel;
     const pan = ctx.createStereoPanner ? ctx.createStereoPanner() : null;
