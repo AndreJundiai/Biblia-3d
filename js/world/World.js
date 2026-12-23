@@ -168,7 +168,14 @@ export class World {
     return best;
   }
 
+  // O que a câmera vê neste quadro: quem está fora nem é enviado à placa de vídeo
+  look(camera) {
+    const v = this.view ||= { frustum: new THREE.Frustum(), pos: new THREE.Vector3(), m: new THREE.Matrix4() };
+    camera.updateMatrixWorld(); v.pos.copy(camera.position); v.frustum.setFromProjectionMatrix(v.m.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+  }
+
   update(dt, t) {
+    if (this.camera) this.look(this.camera);
     for (const it of this.interactables) {
       if (!it.mesh) continue;
       const on = it.enabled();

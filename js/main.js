@@ -137,6 +137,7 @@ const state = new GameState();
 const input = new Input(canvas);
 const env = new Environment(scene, renderer);
 const world = new World(scene);
+world.camera = camera;
 const player = new Player(scene, camera, input);
 const audio = new AudioEngine();
 const dialogue = new Dialogue(state, input, audio);

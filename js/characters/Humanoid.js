@@ -19,8 +19,9 @@ export const humanTime = { value: 0 };
 const HIP = 0.92, SHO = 1.41;
 const PIECES = [];
 let Q = 1; // fator de detalhe: multidões usam malha mais leve
-const S = n => Math.max(4, Math.round(n * Q));
+const S = n => Math.max(Q < 0.3 ? 3 : 4, Math.round(n * Q));
 function put(geo, part, slot, req = 0) {
+  if (Q < 0.3) { geo.computeBoundingSphere(); if (geo.boundingSphere.radius < 0.06) return; }   // de longe, nariz, orelhas e tiras não aparecem
   geo.computeVertexNormals();
   const n = geo.attributes.position.count, m = new Float32Array(n * 3);
   for (let i = 0; i < n; i++) m.set([part, slot, req], i * 3);
@@ -324,6 +325,40 @@ export class HumanoidSet {
   }
   setAnim(i, phase, amp, pose = 0, k = 0) { this.anim.setXYZW(i, phase, amp, NEAR_POSE[pose] ?? pose, k); }
   flush() { this.anim.needsUpdate = true; this.mesh.instanceMatrix.needsUpdate = true; }
+}
+
+// Multidão: guarda todos, mas só manda desenhar quem aparece, cada um na malha certa para a distância.
+// Fila 0 perto · 1 meia distância · 2 longe · 3 longe demais para a sombra
+const MALHA = [null, 0.3, 0.16, 0.16], GRANDES = { robe: 3, skin: 3, hood: 3, gear: 4, look: 4, anim: 4 }, _f = new THREE.Sphere(), _z = new THREE.Vector3();
+export class CrowdSet {
+  constructor(count, detail) {
+    this.count = count; this.mesh = new THREE.Group(); this.on = new Uint8Array(count); this.mat = new Float32Array(count * 16);
+    for (const k in GRANDES) this['_' + k] = new Float32Array(count * GRANDES[k]);
+    this.filas = MALHA.map((q, i) => { const s = new HumanoidSet(count, q ?? detail); s.mesh.frustumCulled = false; s.mesh.castShadow = i < 3; this.mesh.add(s.mesh); return s; });
+    this.molde = new HumanoidSet(1, MALHA[2]);
+  }
+  setLook(i, o) { const m = this.molde; m.setLook(0, o); for (const k of ['robe', 'skin', 'hood', 'gear', 'look']) this['_' + k].set(m[k].array, i * GRANDES[k]); }
+  setAnim(i, phase, amp, pose = 0, k = 0) { const a = this._anim, j = i * 4; a[j] = phase; a[j + 1] = amp; a[j + 2] = NEAR_POSE[pose] ?? pose; a[j + 3] = k; }
+  setMatrixAt(i, m) { m.toArray(this.mat, i * 16); this.on[i] = 1; }
+  hide(i) { this.on[i] = 0; }
+  // view: { frustum, pos } da câmera (World.view); sem ela, desenha todos de perto. k: alcance do nível de qualidade
+  flush(view, k = 1) {
+    const n = [0, 0, 0, 0], M = this.mat, a = 13 * k, b = 30 * k;
+    for (let i = 0; i < this.count; i++) {
+      if (!this.on[i]) continue; let f = 0; const j = i * 16;
+      if (view) {
+        _z.set(M[j + 12], M[j + 13] + 0.95, M[j + 14]); const d = _z.distanceTo(view.pos);
+        _f.center.copy(_z); _f.radius = d < 50 ? 4 : 1.3; if (!view.frustum.intersectsSphere(_f)) continue;      // folga: a sombra de quem está logo fora da tela
+        f = d < a ? 0 : d < b ? 1 : d < 60 ? 2 : 3;
+      }
+      const s = this.filas[f], q = n[f]++, mm = s.mesh.instanceMatrix.array; for (let c = 0; c < 16; c++) mm[q * 16 + c] = M[j + c];
+      for (const g in GRANDES) { const z = GRANDES[g], from = this['_' + g], to = s[g].array; for (let c = 0; c < z; c++) to[q * z + c] = from[i * z + c]; }
+    }
+    this.filas.forEach((s, f) => {
+      s.mesh.count = n[f]; s.mesh.visible = n[f] > 0; if (!n[f]) return;
+      for (const t of [s.mesh.instanceMatrix, s.robe, s.skin, s.hood, s.gear, s.look, s.anim]) { t.clearUpdateRanges(); t.addUpdateRange(0, n[f] * t.itemSize); t.needsUpdate = true; }
+    });
+  }
 }
 
 // Figura individual: um Group comum. Se ninguém controlar a animação, ela caminha sozinha
