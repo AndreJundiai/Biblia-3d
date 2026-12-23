@@ -67,3 +67,14 @@ cor = tinge(['c9bb9e', 'bcae92', 'd3c8b0', 'b3a78f', 'c8b594'], i, k, .055) * (1
 cor *= (1 - trinca * .28)[..., None]; areia = rgb('b39c72') * (1 + fino * .07 + medio * .04)[..., None]
 po = np.clip(1 - corpo + sm(.5, 2.2, ruido(5, 1.6)) * .55, 0, 1)[..., None]; cor = cor * (1 - po) + areia * po
 grava('laje', cor, alt, np.clip(.74 - gasto * .13 + po[..., 0] * .2 + fino * .03, 0, 1), 7, .8)
+
+# ---------------------------------------------------------------- Basalto da Galileia: pedras de campo pouco talhadas, com barro claro nas juntas
+d, i, k = blocos([1, .7, 1.2, .85, .65, 1.1, .8, .95], (5, 9), .0075)
+fino, medio, largo = ruido(44, 1.0), ruido(8, 1.5), ruido(2, 1.8)
+corpo = sm(-.0005, .0105, d + ruido(16, 1.4) * .0026 - .001); bojo = sm(0, .035, d)
+furo = sm(1.35, 2.1, ruido(70, .8)) * .35
+alt = corpo * (.5 + rng.uniform(-.1, .1, k)[i] + bojo * .16 + medio * .05 + fino * .02 - furo) + (1 - corpo) * (.14 + fino * .03)
+cor = tinge(['6d675f', '57534e', '7c7367', '4c4a49', '766a5c', '65605c'], i, k, .1) * (1 + medio * .07 + fino * .05 + largo * .04)[..., None]
+liq = sm(1.1, 2., ruido(10, 1.3))[..., None] * .4; cor = cor * (1 - liq) + rgb('98907a') * liq
+junta = rgb('9b8a6c') * (1 + fino * .07)[..., None]; cor = cor * corpo[..., None] + junta * (1 - corpo)[..., None]
+grava('negra', cor, alt, np.clip(.88 + fino * .03 + furo * .2, 0, 1), 9)

@@ -488,6 +488,8 @@ export function grassKit({ seed = 5, color = 0x6f7f3a, tip = 0xb8b060 } = {}) {
         float bend = position.y * position.y;
         transformed.x += w * bend * 0.35;
         transformed.z += w * bend * 0.18;`);
+    // sem inverter a normal no verso: a lâmina recebe a mesma luz do chão nos dois lados (antes metade saía preta)
+    sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal = normalize(vNormal);');
   };
   return { geo: blade, mat };
 }
