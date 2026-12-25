@@ -115,3 +115,37 @@ Chamadas de desenho / mil triângulos no ponto de partida (Baixa, 800 x 450; var
 | Cesareia (mundo aberto) | 282 / 759 | 279 / 756 |
 
 O tempo da placa de vídeo (ms) e o FPS **não foram medidos**: aqui não há GPU.
+
+## O jogo estava lento: antes e depois (25/12/2026)
+
+Medido com `tests/bancada.js` e `tests/placa.js`, celular simulado de 800 × 360, nível Baixa, versão antiga e nova na mesma sequência, num servidor **sem placa de vídeo**.
+Os tempos servem para comparar as duas versões; **não dizem o FPS de um celular**. O pedido completo está em `docs/prompt-melhoria.md`.
+
+| Praça de Jerusalém | Antes | Depois | Meta |
+|---|---|---|---|
+| JavaScript por quadro | 4,3 ms | 2,3 ms | até 3,5 |
+| Processador da linha principal por quadro | 6,0 ms | 3,4 ms | até 5 |
+| Desenhos por quadro | 204 | 54 | até 130 |
+| Triângulos por quadro | 567 mil | 230 mil | até 300 mil |
+| Lixo de JavaScript por quadro | 236 KB | 162 KB | até 90 (**não alcançada**) |
+| Desenhar a cena, com sombra (placa simulada) | 256 ms | 102 ms | até 130 |
+| Tela inicial | 3,6 s | 2,5 s | |
+| Entrar no mundo aberto | 5,8 s | 3,9 s | até 5,5 |
+
+| Campo aberto | Antes | Depois |
+|---|---|---|
+| JavaScript por quadro | 3,6 ms | 1,7 ms |
+| Processador da linha principal por quadro | 5,1 ms | 2,8 ms |
+| Desenhos · triângulos | 190 · 482 mil | 33 · 155 mil |
+| Lixo de JavaScript por quadro | 201 KB | 94 KB |
+
+No nível Alta, o desenho da praça com sombra foi de 798 para 447 ms na placa simulada (medido antes da etapa de jogabilidade).
+
+Como funciona: `Motor.js` só recalcula a posição do que se move; `Lotes.js`, `Mosaico.js` e `Fila.js` juntam casas, terreno, gente e plantas em poucos desenhos;
+`Luz.js` troca a sombra e a luz do céu por contas mais baratas; `Ruido.js` usa ruído pronto em textura; `Folga.js` prepara o mundo aberto enquanto a tela inicial está aberta;
+`tools/precarga.js` escreve em `index.html` a lista de módulos a baixar em paralelo (rode de novo ao criar ou apagar arquivos em `js/`).
+
+**Correções.** O commit `0ca15f5` diz "praça 115 → 75 desenhos": aquele lugar era a chegada perto de Belém, não a praça.
+O diagnóstico inicial de 50 MB de lixo por segundo no minimapa era engano da ferramenta (captura do mouse sem tela).
+
+**Não testado:** FPS e placa de vídeo em aparelho real, Safari, Firefox, chuva e relâmpago depois da troca das luzes.

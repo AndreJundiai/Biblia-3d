@@ -89,3 +89,19 @@ E mais: todos os testes de `tests/` passam, nenhum erro no console, saves antigo
 - `docs/performance.md` com a tabela de antes e depois.
 - APK novo e artefato atualizado.
 - Relatório curto: o que mudou, o que ficou de fora, o que **não** foi testado e quais valores ajustar.
+
+## Resultado (25/12/2026)
+
+Versão antiga e nova medidas na mesma sequência. A coluna "Antes" difere da tabela acima porque a máquina estava mais rápida nessa hora; vale a comparação dentro da linha.
+
+| Medida (praça, Baixa) | Antes | Depois | Meta |
+|---|---|---|---|
+| JavaScript por quadro | 4,3 ms | 2,3 ms | alcançada |
+| Processador da linha principal | 6,0 ms | 3,4 ms | alcançada |
+| Desenhos | 204 | 54 | alcançada |
+| Triângulos | 567 mil | 230 mil | alcançada |
+| Lixo por quadro | 236 KB | 162 KB | **não alcançada** (até 90 KB) |
+| Desenho da cena, com sombra | 256 ms | 102 ms | alcançada |
+| Entrada no mundo aberto | 5,8 s | 3,9 s | alcançada |
+
+Ficaram de fora: o nível "Mínima", a trava em 30 FPS e o fôlego na corrida. O FPS em celular de verdade ainda precisa ser medido, com `?medidor`.

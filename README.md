@@ -88,6 +88,7 @@ node tests/fisica.mjs                       # física dos carros
 python3 blender/scripts/validate_assets.py  # modelos
 python3 -m http.server 8123 &               # os de baixo precisam do servidor e do Playwright
 node tests/moradores.js; node tests/carros.js; node tests/regras.js; node tests/celular.js; node tests/gravacao.js; node tests/kairos.js
+node tests/jogabilidade.js                    # muretas, queda, carro preso, busca dos soldados, seta do objetivo
 node tests/opcoes.js                          # opções, teclas, dicas (docs/acessibilidade.md)
 node tests/capitulos.js; node tests/patrulha.js   # pontos alcançáveis a pé, patrulhas, gravações antigas
 node tests/historia.js - herodes; node tests/historia.js herodes jordao   # ... trecho a trecho até: node tests/historia.js trombetas
