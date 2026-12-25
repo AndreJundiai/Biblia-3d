@@ -5,6 +5,7 @@ import { chao } from '../world/Amostra.js';
 import * as THREE from 'three';
 import { fbm, smoothstep, lerp, clamp } from '../core/Noise.js';
 import { textures, pbr } from '../world/Materials.js';
+import { Mosaico } from '../core/Mosaico.js';
 
 export const SIZE = 1600, HALF = SIZE / 2, CELL = 4, N = SIZE / CELL;
 
@@ -171,13 +172,13 @@ function mask() {
 }
 
 export function buildTerrainMesh(world) {
-  const H = heights(), root = new THREE.Group(), CH = 8, q = N / CH;
+  const H = heights();
   const maskTex = new THREE.CanvasTexture(mask());
   maskTex.flipY = false; maskTex.anisotropy = 8;
   const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.96, map: textures().ground });
   mat.onBeforeCompile = sh => {
     sh.uniforms.uMask = { value: maskTex }; 
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vW; varying vec3 vN0;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvW = position; vN0 = normal;');
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vW; varying vec3 vN0;').replace('#include <uv_vertex>', '#include <uv_vertex>\n' + ['MAP', 'NORMALMAP', 'ROUGHNESSMAP', 'AOMAP'].map((k, i) => `#ifdef USE_${k}\n${['vMapUv', 'vNormalMapUv', 'vRoughnessMapUv', 'vAoMapUv'][i]} = position.xz * .23;\n#endif`).join('\n')).replace('#include <begin_vertex>', '#include <begin_vertex>\nvW = position; vN0 = normal;');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vW; varying vec3 vN0; uniform sampler2D uMask; float vPud;')
       .replace('#include <color_fragment>', `#include <color_fragment>
         float dist = length(vViewPosition);
@@ -198,26 +199,14 @@ export function buildTerrainMesh(world) {
   };
   pbr(mat, 'chao', { normal: 0.5 }); chao(mat);
   mat.map.repeat.set(1, 1);
-  const c = new THREE.Color();
-  for (let cz = 0; cz < CH; cz++) for (let cx = 0; cx < CH; cx++) {
-    const n = q + 1, pos = new Float32Array(n * n * 3), nor = new Float32Array(n * n * 3), col = new Float32Array(n * n * 3), uv = new Float32Array(n * n * 2), idx = [];
-    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
-      const gi = cx * q + i, gj = cz * q + j, k = j * n + i, x = gi * CELL - HALF, z = gj * CELL - HALF;
-      const at = (a, b) => H[clamp(b, 0, N) * (N + 1) + clamp(a, 0, N)];
-      const h = at(gi, gj), sx = (at(gi - 1, gj) - at(gi + 1, gj)) / (2 * CELL), sz = (at(gi, gj - 1) - at(gi, gj + 1)) / (2 * CELL), l = Math.hypot(sx, 1, sz);
-      pos.set([x, h, z], k * 3); nor.set([sx / l, 1 / l, sz / l], k * 3); uv.set([x * 0.23, z * 0.23], k * 2);
-      groundColor(x, z, h, Math.hypot(sx, sz), c); col.set([c.r, c.g, c.b], k * 3);
-      if (i < q && j < q) idx.push(k, k + n, k + 1, k + n, k + n + 1, k + 1);
-    }
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
-    g.setAttribute('color', new THREE.BufferAttribute(col, 3)); g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
-    g.setIndex(idx);
-    const m = new THREE.Mesh(g, mat); m.receiveShadow = true;
-    root.add(m);
+  // Normal e cor de cada ponto da grade; o desenho em placas fica no Mosaico
+  const L = N + 1, nor = new Int16Array(L * L * 4), cor = new Uint8Array(L * L * 4), c = new THREE.Color();
+  for (let j = 0; j < L; j++) for (let i = 0; i < L; i++) {
+    const k = j * L + i, sx = (H[i ? k - 1 : k] - H[i < N ? k + 1 : k]) / (2 * CELL), sz = (H[j ? k - L : k] - H[j < N ? k + L : k]) / (2 * CELL), l = 32767 / Math.hypot(sx, 1, sz);
+    nor[k * 4] = sx * l; nor[k * 4 + 1] = l; nor[k * 4 + 2] = sz * l; groundColor(i * CELL - HALF, j * CELL - HALF, H[k], Math.hypot(sx, sz), c); cor[k * 4] = Math.min(255, c.r * 255 + 0.5); cor[k * 4 + 1] = Math.min(255, c.g * 255 + 0.5); cor[k * 4 + 2] = Math.min(255, c.b * 255 + 0.5); cor[k * 4 + 3] = 255;
   }
-  world.add(root);
-  return root;
+  const m = new Mosaico({ n: N, cel: CELL, alt: H, nor, cor, material: mat, nitidez: () => world.nitidez ?? 1 }); m.name = 'terreno'; m.receiveShadow = true;
+  return world.add(m);
 }
 
 // Mapa ilustrado (pergaminho) para o minimapa e a tela de mapa

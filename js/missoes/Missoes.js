@@ -52,7 +52,7 @@ export class Missoes {
     const f = figure({ detail: 0.6, ...g.traje }); f.position.set(p.x, this.alt(p), p.z); f.rotation.y = g.rot ?? Math.atan2(TOWNS.sicar.x - p.x, 1); if (g.pose) f.userData.human.pose = POSE[g.pose]; this.world.add(f); return { f, pos: f.position, g };
   }
   tira(o) { this.world.root.remove(o); }
-  toque(def) { const it = this.world.interact(def); this.soltos.push({ fim: () => { this.world.interactables = this.world.interactables.filter(q => q !== it); if (it.mesh) this.tira(it.mesh); } }); return it; }
+  toque(def) { const it = this.world.interact(def); this.soltos.push({ fim: () => { this.world.interactables = this.world.interactables.filter(q => q !== it); } }); return it; }
   coisa(tipo, p, rot = 0) { const o = objeto(tipo); o.position.set(p.x, this.alt(p), p.z); o.rotation.y = rot; this.world.add(o); this.soltos.push({ fim: () => this.tira(o) }); return o; }
   farol(p, cor = 0x9fe3ff) { if (opcoes.marcador) return; const b = this.ctx.beam(cor, { radius: 1, height: 30, opacity: 0.26 }); b.position.set(p.x, this.alt(p), p.z); this.soltos.push({ fim: () => this.tira(b) }); return b; }
   poeDono(m) {

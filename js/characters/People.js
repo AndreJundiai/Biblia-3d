@@ -11,6 +11,9 @@ import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
 import { textures } from '../world/Materials.js';
 import { POSE, HAND, figures } from './Humanoid.js';
+import { liso } from '../world/Lotes.js';
+import { junta } from '../core/Juncao.js';
+import { soSombra, sombras } from '../core/Sombra.js';
 
 const BASE = new URL('../../assets/', import.meta.url).href;
 const V = () => new THREE.Vector3(), Q = () => new THREE.Quaternion();
@@ -79,12 +82,14 @@ export class Actor {
       if (!o.isSkinnedMesh) return;
       sk ||= o.skeleton; o.skeleton = sk;                       // um esqueleto só para pele, roupa e níveis de detalhe
       o.boundingSphere = src.sphere;
-      o.castShadow = o.receiveShadow = true;
+      o.receiveShadow = true;
       const lod = +(/LOD(\d)/.exec(o.name) || /LOD(\d)/.exec(o.parent.name) || [0, 0])[1];
       this.lods[lod].push(o);
       if (o.material.name === 'Tecido') o.material = this.cloth;
       else o.material = cast.skin(name, look.tone ?? 1);
     });
+    const l1 = this.lods[1].length ? this.lods[1] : this.lods[0]; src.sombra ||= junta(l1.map(o => ({ g: o.geometry })), { osso: true, so: true });   // pele e roupa, malha leve, um desenho só na sombra
+    this.sombra = new THREE.SkinnedMesh(src.sombra, liso('pele')); this.sombra.bind(sk, l1[0].bindMatrix); this.sombra.boundingSphere = src.sphere; l1[0].parent.add(soSombra(this.sombra));
     this.hip = src.hip;
     this.mixer = new THREE.AnimationMixer(this.root);
     this.actions = {}; this.w = {}; this.want = {};
@@ -278,7 +283,7 @@ export class Actor {
     up.slerp(arm, swing ? 1 : clamp(1 - this.staffK, 0, 1) * (this.w.ride > 0.5 || this.w.gallop > .5 ? 0.25 : 1));
     this.staff.matrix.compose(_t, up, _one); this.staff.matrixWorldNeedsUpdate = true;
   }
-  dispose() { this.mixer.stopAllAction(); this.root.removeFromParent(); this.cloth.dispose(); this.lods[0][0]?.skeleton.dispose(); }
+  dispose() { sombras.delete(this.sombra); this.mixer.stopAllAction(); this.root.removeFromParent(); this.cloth.dispose(); this.lods[0][0]?.skeleton.dispose(); }
 }
 const _eu = new THREE.Euler(), _x = V(), _y = V(), _y2 = V(), _z = V(), _k = V(), _n = V(), _t = V(), _t2 = V(), _one = new THREE.Vector3(1, 1, 1);
 // Gira o osso no mundo de modo que a direção `from` vire `to`
@@ -289,22 +294,22 @@ function turn(bone, from, to) {
 }
 
 // ------------------------------------------------------------------ Objetos de mão
-const gearCache = {};
+const gearCache = {}, TINTA = (c, u, v = 0) => ({ cor: new THREE.Color(c), u, v });
+const COISA = { madeira: TINTA(0x4a3222, 0.8), ferro: TINTA(0x8a8d90, 0.4, 0.85), barro: TINTA(0xa8643c, 0.85), couro: TINTA(0x7a1c14, 0.6), latao: TINTA(0xb08a3c, 0.35, 0.9), papel: TINTA(0xe2cf9e, 0.9) };
+// Cada objeto é uma malha só
 function gear(kind) {
   const c = gearCache[kind] ||= (() => {
-    const wood = new THREE.MeshStandardMaterial({ map: textures().wood, color: 0x9a7a58, roughness: 0.8 }), iron = new THREE.MeshStandardMaterial({ color: 0x8a8d90, metalness: 0.85, roughness: 0.4 }), clay = new THREE.MeshStandardMaterial({ color: 0xa8643c, roughness: 0.85 }), red = new THREE.MeshStandardMaterial({ color: 0x7a1c14, roughness: 0.6, side: THREE.DoubleSide }), brass = new THREE.MeshStandardMaterial({ color: 0xb08a3c, metalness: 0.9, roughness: 0.35 });
-    for (const m of [wood, iron, clay, red, brass]) m.userData.shared = true;
-    const g = new THREE.Group(), add = (geo, m) => { const o = new THREE.Mesh(geo, m); o.castShadow = true; g.add(o); return o; };
+    const pecas = [], add = (g, t, dobra = false, m = undefined) => pecas.push({ g, tinta: COISA[t], dobra, m });
     if (kind === HAND.STAFF) {
       const p = []; for (let i = 0; i <= 10; i++) p.push(new THREE.Vector3(Math.sin(i * 1.7) * 0.008, -1.08 + i * 0.165, Math.cos(i * 1.3) * 0.008));
-      add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(p), 20, 0.0165, 7), wood); add(new THREE.SphereGeometry(0.028, 8, 6).translate(p[10].x, 0.575, p[10].z), wood);
-    } else if (kind === HAND.SPEAR) { add(new THREE.CylinderGeometry(0.014, 0.016, 2.1, 7).translate(0, 0, 0), wood); add(new THREE.ConeGeometry(0.03, 0.26, 4).scale(1, 1, 0.35).translate(0, 1.18, 0), iron); add(new THREE.CylinderGeometry(0.02, 0.012, 0.12, 6).translate(0, 1.03, 0), iron); }
-    else if (kind === 'rolo') { const paper = new THREE.MeshStandardMaterial({ color: 0xe2cf9e, roughness: 0.9, side: THREE.DoubleSide }); paper.userData.shared = true; add(new THREE.PlaneGeometry(0.3, 0.24, 1, 1).rotateX(-0.7), paper); for (const q of [-1, 1]) { add(new THREE.CylinderGeometry(0.02, 0.02, 0.25, 8).rotateX(Math.PI / 2 - 0.7).translate(q * 0.15, 0.012, 0), paper); add(new THREE.CylinderGeometry(0.008, 0.008, 0.33, 6).rotateX(Math.PI / 2 - 0.7).translate(q * 0.15, 0.012, 0), wood); } }
+      add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(p), 20, 0.0165, 7), 'madeira'); add(new THREE.SphereGeometry(0.028, 8, 6).translate(p[10].x, 0.575, p[10].z), 'madeira');
+    } else if (kind === HAND.SPEAR) { add(new THREE.CylinderGeometry(0.014, 0.016, 2.1, 7), 'madeira'); add(new THREE.ConeGeometry(0.03, 0.26, 4).scale(1, 1, 0.35).translate(0, 1.18, 0), 'ferro'); add(new THREE.CylinderGeometry(0.02, 0.012, 0.12, 6).translate(0, 1.03, 0), 'ferro'); }
+    else if (kind === 'rolo') { add(new THREE.PlaneGeometry(0.3, 0.24, 1, 1).rotateX(-0.7), 'papel', true); for (const q of [-1, 1]) { add(new THREE.CylinderGeometry(0.02, 0.02, 0.25, 8).rotateX(Math.PI / 2 - 0.7).translate(q * 0.15, 0.012, 0), 'papel'); add(new THREE.CylinderGeometry(0.008, 0.008, 0.33, 6).rotateX(Math.PI / 2 - 0.7).translate(q * 0.15, 0.012, 0), 'madeira'); } }
     else if (kind === 'escudo') { // scutum preso ao antebraço esquerdo
-      const s = new THREE.Group(); s.add(new THREE.Mesh(new THREE.CylinderGeometry(0.52, 0.52, 1.02, 14, 1, true, -0.62, 1.24).translate(0, 0, -0.36), red), new THREE.Mesh(new THREE.SphereGeometry(0.085, 10, 8).scale(1, 1, 0.6).translate(0, 0, 0.17), brass), new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.9, 0.012).translate(0, 0, 0.165), brass));
-      s.children.forEach(m => { m.castShadow = true; }); s.position.set(0.15, -0.12, 0.06); s.rotation.set(0, 1.25, 0.72, 'ZYX'); g.add(s);
-    } else if (kind === 'cantaro') add(new THREE.LatheGeometry([[0.001, 0], [0.09, 0.01], [0.15, 0.12], [0.16, 0.22], [0.12, 0.34], [0.06, 0.4], [0.06, 0.46], [0.085, 0.49]].map(q => new THREE.Vector2(...q)), 14), clay);
-    return g;
+      const m = new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(0, 1.25, 0.72, 'ZYX')).setPosition(0.15, -0.12, 0.06);
+      add(new THREE.CylinderGeometry(0.52, 0.52, 1.02, 14, 1, true, -0.62, 1.24).translate(0, 0, -0.36), 'couro', true, m); add(new THREE.SphereGeometry(0.085, 10, 8).scale(1, 1, 0.6).translate(0, 0, 0.17), 'latao', false, m); add(new THREE.BoxGeometry(0.03, 0.9, 0.012).translate(0, 0, 0.165), 'latao', false, m);
+    } else if (kind === 'cantaro') add(new THREE.LatheGeometry([[0.001, 0], [0.09, 0.01], [0.15, 0.12], [0.16, 0.22], [0.12, 0.34], [0.06, 0.4], [0.06, 0.46], [0.085, 0.49]].map(q => new THREE.Vector2(...q)), 14), 'barro');
+    const o = new THREE.Mesh(junta(pecas), liso()); o.castShadow = o.receiveShadow = true; return o;
   })();
   return c.clone();
 }

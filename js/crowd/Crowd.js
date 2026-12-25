@@ -47,7 +47,8 @@ export class Crowd {
     }
     this.dummy = new THREE.Object3D();
     this.dummy.rotation.order = 'YXZ';
-    this.grid = new Map();
+    // vizinhança: primeira pessoa de cada célula e a próxima da mesma célula (listas em vetores fixos, sem criar nada por quadro)
+    this.cab = new Int16Array(512); this.prox = new Int16Array(count); this.gx = new Int32Array(count); this.gz = new Int32Array(count);
     world.crowds.push(this);
   }
 
@@ -157,7 +158,7 @@ export class Crowd {
   }
 
   update(dt, t) {
-    const n = this.count, grid = this.grid, W = this.world;
+    const n = this.count, W = this.world, cab = this.cab, prox = this.prox, gx = this.gx, gz = this.gz;
     // Longe do jogador a multidão dorme (streaming)
     if (this.sleepR < Infinity) {
       const f = W.focus, a = this.area;
@@ -165,12 +166,8 @@ export class Crowd {
       this.asleep = far;
       if (far) return;
     }
-    grid.clear();
-    for (let i = 0; i < n; i++) {
-      const key = Math.floor(this.px[i] / CELL) * 7919 + Math.floor(this.pz[i] / CELL);
-      const cell = grid.get(key);
-      if (cell) cell.push(i); else grid.set(key, [i]);
-    }
+    cab.fill(-1);
+    for (let i = 0; i < n; i++) { const a = gx[i] = Math.floor(this.px[i] / CELL), b = gz[i] = Math.floor(this.pz[i] / CELL), k = (a * 73 + b * 179) & 511; prox[i] = cab[k]; cab[k] = i; }
     const d = this.dummy;
     for (let i = 0; i < n; i++) {
       const st = this.state[i];
@@ -212,17 +209,15 @@ export class Crowd {
       }
       let ax = 0, az = 0;
       const dx = tx - this.px[i], dz = tz - this.pz[i];
-      const dist = Math.hypot(dx, dz);
+      const dist = Math.sqrt(dx * dx + dz * dz);
       const arrive = (st === STATE.GATHER || st === STATE.KNEEL) ? Math.min(1, dist / 2) : 1;
       if (!still && dist > 0.3 && st !== STATE.IDLE && st !== STATE.KNEEL) { ax = dx / dist * spd * arrive; az = dz / dist * spd * arrive; }
       // Separação via hash espacial
       if (st !== STATE.DOWN) {
-        const cx = Math.floor(this.px[i] / CELL), cz = Math.floor(this.pz[i] / CELL);
+        const cx = gx[i], cz = gz[i];
         for (let ox = -1; ox <= 1; ox++) for (let oz = -1; oz <= 1; oz++) {
-          const cell = grid.get((cx + ox) * 7919 + (cz + oz));
-          if (!cell) continue;
-          for (const j of cell) {
-            if (j === i) continue;
+          for (let j = cab[((cx + ox) * 73 + (cz + oz) * 179) & 511]; j >= 0; j = prox[j]) {
+            if (j === i || gx[j] !== cx + ox || gz[j] !== cz + oz) continue;
             const sx = this.px[i] - this.px[j], sz = this.pz[i] - this.pz[j], s2 = sx * sx + sz * sz;
             if (this.state[j] === STATE.FLEE && st === STATE.WANDER && this.kind[i] === 0 && s2 < 6 && this.r() < dt * 0.8) { this.fleeOne(i); break; }      // o medo passa de um para outro
             if (s2 < 0.81 && s2 > 1e-5) { const s = Math.sqrt(s2); ax += sx / s * (0.9 - s) * 3; az += sz / s * (0.9 - s) * 3; }
@@ -244,7 +239,7 @@ export class Crowd {
       this.vx[i] += (ax - this.vx[i]) * e; this.vz[i] += (az - this.vz[i]) * e;
       let mx = this.vx[i], mz = this.vz[i];
       if (this.push[i] > 0.1) { mx += Math.sin(this.pushA[i]) * this.push[i]; mz += Math.cos(this.pushA[i]) * this.push[i]; this.push[i] *= Math.exp(-dt * 5); }
-      const v = Math.hypot(this.vx[i], this.vz[i]);
+      const v = Math.sqrt(this.vx[i] * this.vx[i] + this.vz[i] * this.vz[i]);
       let y = this.py[i];
       if (Math.abs(mx) + Math.abs(mz) > 0.02) {
         let nx = this.px[i] + mx * dt, nz = this.pz[i] + mz * dt;

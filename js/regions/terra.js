@@ -37,7 +37,7 @@ export default {
     [[262, -500, 0.4], [286, -455, 1.9], [252, -438, 2.6], [-612, -128, 0.1], [-600, -172, 3]].forEach(([x, z, r], i) => {
       const b = fishingBoat(i > 2 ? 0x4a3020 : 0x6b4a2c); if (i > 2) b.scale.setScalar(1.8);
       b.rotation.y = r; world.add(b);
-      world.onUpdate((dt, t) => { b.position.set(x, water.heightAt(x, z) - 0.25, z); b.rotation.z = Math.sin(t * 0.8 + i) * 0.04; b.rotation.x = Math.sin(t * 0.6 + i * 2) * 0.04; });
+      world.onUpdate((dt, t) => { const f = world.focus; if (f && !(b.visible = Math.abs(f.x - x) + Math.abs(f.z - z) < 460)) return; b.position.set(x, water.heightAt(x, z) - 0.25, z); b.rotation.z = Math.sin(t * 0.8 + i) * 0.04; b.rotation.x = Math.sin(t * 0.6 + i * 2) * 0.04; });
     });
     ctx.sandbox = new Sandbox(ctx);
   },

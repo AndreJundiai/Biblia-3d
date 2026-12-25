@@ -130,7 +130,7 @@ export function cena(c) {
         else { const alvo = p.tipo === 'seguir' ? p.rota.at(-1) : [p.x, p.z];
           world.interact({ id: key(p), pos: [alvo[0], p.y ?? null, alvo[1]], radius: p.r ?? 3.4, label: p.label ?? 'Aproximar-se', enabled: () => vez() && (p.tipo !== 'seguir' || cena.lider?.chegou), action: async () => { if (p.falas) await ctx.say(p.falas); await concluir(p); } }); }
       });
-      P.forEach((p, i) => { if (p.tipo === 'seguir') { const g = world.interact({ id: key(p) + '_guia', pos: [p.rota[0][0], null, p.rota[0][1]], radius: 0, label: '', markerHeight: 2.6, enabled: () => atual === i && !!cena.lider && !cena.lider.chegou, action() {} }); world.onUpdate(() => { if (atual === i && cena.lider) { g.pos.copy(cena.lider.f.position); g.mesh.position.x = g.pos.x; g.mesh.position.z = g.pos.z; } }); } });
+      P.forEach((p, i) => { if (p.tipo === 'seguir') { const g = world.interact({ id: key(p) + '_guia', pos: [p.rota[0][0], null, p.rota[0][1]], radius: 0, label: '', markerHeight: 2.6, enabled: () => atual === i && !!cena.lider && !cena.lider.chegou, action() {} }); world.onUpdate(() => { if (atual === i && cena.lider) { g.pos.copy(cena.lider.f.position); } }); } });
       // Patrulhas, acompanhantes e guia
       const olho = new THREE.Vector3();
       world.onUpdate(dt => {

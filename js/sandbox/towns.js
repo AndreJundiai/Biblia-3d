@@ -4,7 +4,8 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { materials, pbr, modelMaterial } from '../world/Materials.js';
 import { parede, folhas, planta } from '../world/Amostra.js';
-import { models, Scatter } from '../world/Models.js';
+import { models } from '../world/Models.js';
+import { Lotes, brilho } from '../world/Lotes.js';
 import { rng, fbm, smoothstep } from '../core/Noise.js';
 import { Canteiros } from '../core/Fila.js';
 import { TOWNS, ROADS, TRACK, FIELDS, LAKE, HALF, roadDist, roadAt, fieldAt, biome, jordanX, terraHeight, drawHousesOnMap } from './geography.js';
@@ -12,10 +13,7 @@ import { TOWNS, ROADS, TRACK, FIELDS, LAKE, HALF, roadDist, roadAt, fieldAt, bio
 const CLOTHS = [0x9c3b2b, 0x2f4a7a, 0xc9a24a, 0x6b5a7a, 0x7a8456, 0xd8ccb0];
 export const nightGlow = new THREE.MeshStandardMaterial({ color: 0x2a1a0c, emissive: 0xff9a40, emissiveIntensity: 0, roughness: 1 });
 nightGlow.userData.shared = true;
-// O mesmo brilho para as janelas e tochas dos lotes (o tipo de malha muda o programa da GPU)
-const glowLot = { Janela: nightGlow.clone(), Chama: new THREE.MeshStandardMaterial({ color: 0x3a2410, emissive: 0xffa040, emissiveIntensity: 0.25, roughness: 1 }) };
-for (const k in glowLot) glowLot[k].userData.shared = true;
-export function setGlow(night, t = 0) { nightGlow.emissiveIntensity = glowLot.Janela.emissiveIntensity = night * 2.2; glowLot.Chama.emissiveIntensity = 0.2 + night * (3.2 + Math.sin(t * 17) * 0.35 + Math.sin(t * 29) * 0.25); }
+export function setGlow(night, t = 0) { nightGlow.emissiveIntensity = night * 2.2; brilho(night * 2.2, 0.2 + night * (3.2 + Math.sin(t * 17) * 0.35 + Math.sin(t * 29) * 0.25)); }
 const matCache = {};
 function mat(key) {
   const M = materials();
@@ -44,7 +42,7 @@ class Batch {
       const m = new THREE.Mesh(mergeGeometries(this.parts[k]), mat(k));
       m.material.userData.shared = true;
       m.castShadow = m.receiveShadow = true;
-      world.add(m);
+      world.add(m); m.matrixAutoUpdate = false; m.geometry.computeBoundingSphere(); const { center: c, radius: r } = m.geometry.boundingSphere; world.some(m, c.x, c.z, r * 22 + 120);
     }
   }
 }
@@ -121,7 +119,7 @@ export let scatter = null;
 let vestidas = false;
 export function buildTowns(world) {
   if (!vestidas) { vestidas = true; for (const v of Object.values(WALL)) parede(modelMaterial('Parede', v, true), v); }
-  const Sc = scatter = models.ready ? new Scatter(world) : null;
+  const Sc = scatter = models.ready ? new Lotes(world) : null;
   mapHouses.length = jarSpots.length = lampPosts.length = 0;
   for (const id in TOWNS) {
     const t = TOWNS[id], r = rng(id.length * 97 + Math.round(t.x)), B = new Batch(), [px, pz] = t.plaza, placed = [];
@@ -162,7 +160,7 @@ export function buildTowns(world) {
     B.build(world);
   }
   const B = new Batch(); hippodrome(world, B); aqueduct(world, B); milestones(world, B, Sc); B.build(world);
-  if (Sc) { Sc.scale = world.detail ?? 1; Sc.build(k => glowLot[k]); world.onUpdate(() => Sc.refresh()); }
+  if (Sc) Sc.build();
   drawHousesOnMap(mapHouses); planta(mapHouses, ROADS.map(r => r.line), TOWNS);
 }
 
@@ -390,7 +388,7 @@ export class Jars {
   pose(i, on) { const [x, z] = this.spots[i], s = on ? 0.9 + (i * 37 % 10) * 0.035 : 0.0001; this.d.position.set(x, this.world.heightAt(x, z), z); this.d.rotation.set(0, i, 0); this.d.scale.setScalar(s); this.d.updateMatrix(); return this.d.matrix; }
   hit(pos, r) { // devolve quantos quebraram
     let n = 0;
-    for (let i = 0; i < this.spots.length; i++) { const [x, z] = this.spots[i]; if (this.broken[i] || Math.abs(x - pos.x) > r || Math.abs(z - pos.z) > r || Math.hypot(x - pos.x, z - pos.z) > r) continue; this.broken[i] = 90; this.show(i, false); this.burst(x, z); n++; }
+    for (let i = 0; i < this.spots.length; i++) { const [x, z] = this.spots[i]; if (this.broken[i] || Math.abs(x - pos.x) > r || Math.abs(z - pos.z) > r || Math.hypot(x - pos.x, z - pos.z) > r) continue; this.broken[i] = 90; this.nq = (this.nq ?? 0) + 1; this.show(i, false); this.burst(x, z); n++; }
     return n;
   }
   burst(x, z) {
@@ -398,8 +396,8 @@ export class Jars {
     this.world.add(m); this.shard.push({ m, t: 2.2, p: Array.from({ length: 12 }, () => ({ x, y: y + 0.3, z, vx: (Math.random() - 0.5) * 4, vy: 1.5 + Math.random() * 3, vz: (Math.random() - 0.5) * 4, r: Math.random() * 6 })) , y });
   }
   update(dt) {
-    for (let i = 0; i < this.broken.length; i++) if (this.broken[i] > 0 && (this.broken[i] -= dt) <= 0) { const f = this.world.focus, [x, z] = this.spots[i]; if (Math.hypot(f.x - x, f.z - z) > 30) this.show(i, true); else this.broken[i] = 5; }
-    this.shard = this.shard.filter(s => {
+    if (this.nq) for (let i = 0; i < this.broken.length; i++) if (this.broken[i] > 0 && (this.broken[i] -= dt) <= 0) { const f = this.world.focus, [x, z] = this.spots[i]; if (Math.hypot(f.x - x, f.z - z) > 30) { this.show(i, true); this.nq--; } else this.broken[i] = 5; }
+    if (this.shard.length) this.shard = this.shard.filter(s => {
       s.t -= dt; s.p.forEach((p, i) => { p.vy -= 12 * dt; p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt; if (p.y < s.y + 0.05) { p.y = s.y + 0.05; p.vx *= 0.7; p.vz *= 0.7; p.vy = 0; } else p.r += dt * 9; this.d.position.set(p.x, p.y, p.z); this.d.rotation.set(p.r, p.r, 0); this.d.scale.setScalar(Math.min(1, s.t)); this.d.updateMatrix(); s.m.setMatrixAt(i, this.d.matrix); });
       s.m.instanceMatrix.needsUpdate = true; if (s.t <= 0) { this.world.root.remove(s.m); s.m.dispose(); return false; } return true;
     });
@@ -430,7 +428,7 @@ export class GrassField {
     if (q) this.lote.fecha(q);
   }
   update(all = false) {
-    const f = this.world.focus, C = this.CELL, h = this.K >> 1, ci = Math.floor(f.x / C), cj = Math.floor(f.z / C);
+    const f = this.world.focus, C = this.CELL, h = this.K >> 1, ci = Math.floor(f.x / C), cj = Math.floor(f.z / C); if (!all && this.cheio && ci === this.ci && cj === this.cj) return; this.ci = ci; this.cj = cj;
     for (const [k, c] of this.cells) if (Math.abs(c.i - ci) > h || Math.abs(c.j - cj) > h) { this.lote.tira(c.i * 100003 + c.j); this.cells.delete(k); }
     let left = all ? 999 : 3;
     for (let q = 0; q <= h && left > 0; q++) for (let i = -q; i <= q && left > 0; i++) for (let j = -q; j <= q && left > 0; j++) {
@@ -438,5 +436,6 @@ export class GrassField {
       const k = (ci + i) + '|' + (cj + j); if (this.cells.has(k)) continue;
       this.fill(ci + i, cj + j); this.cells.set(k, { i: ci + i, j: cj + j }); left--;
     }
+    this.cheio = left > 0;
   }
 }

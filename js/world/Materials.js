@@ -63,7 +63,7 @@ export function soak(m) {
 
 // Materiais dos modelos do Blender, pelo nome que têm no arquivo
 const named = {};
-// batch: versão para os lotes, com cor por vértice
+// batch: versão com cor por vértice (true para os lotes, 'pele' para os carros: um material por tipo de malha)
 export function modelMaterial(name, variant = '', batch = false) {
   return named[name + variant + batch] ||= (() => {
     const S = o => new THREE.MeshStandardMaterial(o), W = c => pbr(S({ map: textures().wood, color: c, roughness: 0.8 }), 'madeira', { color: c });

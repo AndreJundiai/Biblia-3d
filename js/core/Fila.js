@@ -45,7 +45,7 @@ const PRONTO = [['instanceMatrix', 16], ['instanceColor', 3]], SOMBRA = 48;
 export class Canteiros {
   // tipos: { nome: { perto, longe, material, alcance, corte } } ; lado: tamanho do canteiro em metros ; alto: altura das peças
   constructor(world, tipos, { lado = 50, alto = 6, sombra = true } = {}) {
-    this.world = world; this.lado = lado; this.alto = alto; this.tipos = {}; this.blocos = new Map(); this.suja = true; this.v = { x: 1e9, y: 0, z: 0, dx: 0, dy: 0, dz: 0, lente: 0 };
+    this.world = world; this.lado = lado; this.alto = alto; this.sombra = sombra; this.tipos = {}; this.blocos = new Map(); this.suja = true; this.v = { x: 1e9, y: 0, z: 0, dx: 0, dy: 0, dz: 0, lente: 0 };
     for (const k in tipos) {
       const t = tipos[k], faz = (g, s) => { const f = new Fila(g, PRONTO, t.material, { faz: s, max: 32 }); world.add(f.mesh); return f; };
       this.tipos[k] = { alcance: t.alcance ?? 400, corte: t.longe ? t.corte ?? 60 : Infinity, perto: faz(t.perto, sombra), longe: t.longe ? faz(t.longe, false) : null };
@@ -67,7 +67,7 @@ export class Canteiros {
     this.suja = false; v.x = o.x; v.y = o.y; v.z = o.z; v.dx = o.dx; v.dy = o.dy; v.dz = o.dz; v.lente = o.lente;
     const T = this.tipos; for (const n in T) { T[n].perto.zera(); T[n].longe?.zera(); }
     for (const b of this.blocos.values()) {
-      const x = b.x - o.x, z = b.z - o.z, d = Math.sqrt(x * x + z * z), junto = foco && Math.abs(b.x - foco.x) < SOMBRA + b.r && Math.abs(b.z - foco.z) < SOMBRA + b.r;
+      const x = b.x - o.x, z = b.z - o.z, d = Math.sqrt(x * x + z * z), junto = this.sombra && foco && Math.abs(b.x - foco.x) < SOMBRA + b.r && Math.abs(b.z - foco.z) < SOMBRA + b.r;
       if (!junto) { _s.center.set(b.x, b.y, b.z); _s.radius = b.r + 3 + d * 0.04; if (!o.tela.intersectsSphere(_s)) continue; }      // perto do jogador entra sempre, por causa da sombra; a folga cobre o giro até a próxima vez
       for (const n in b.partes) { const t = T[n]; if (d > t.alcance * k + b.r) continue; (junto || d < t.corte * k + b.r || !t.longe ? t.perto : t.longe).junta(b.partes[n]); }
     }

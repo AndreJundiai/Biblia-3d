@@ -2,6 +2,7 @@
 // (streaming), HUD/UI e o "contexto" de jogo exposto aos scripts de cada região.
 import * as THREE from 'three';
 import './core/Motor.js';
+import { ligaSombras } from './core/Sombra.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
@@ -125,7 +126,7 @@ function applyQuality() {
   const q = QUALITY[quality];
   renderer.shadowMap.enabled = true;
   env.sun.shadow.mapSize.set(q.shadow, q.shadow);
-  world.grassScale = q.grass; world.detail = q.detail; world.lights = q.lights; povo.nivel(quality === 'baixa' ? 'leve' : 'normal'); cast.max = AMOUNT[quality]; anisotropy.value = Math.min(q.aniso, renderer.capabilities.getMaxAnisotropy()); refreshTextures(); refrescaLajes();
+  world.grassScale = q.grass; world.detail = q.detail; world.nitidez = { baixa: 1, media: 1.5, alta: 2.6, ultra: 4.5 }[quality]; world.fino = { baixa: 0.7, media: 1.2, alta: 2, ultra: 3 }[quality]; world.lights = q.lights; povo.nivel(quality === 'baixa' ? 'leve' : 'normal'); cast.max = AMOUNT[quality]; anisotropy.value = Math.min(q.aniso, renderer.capabilities.getMaxAnisotropy()); refreshTextures(); refrescaLajes();
   grade.uniforms.uGrain.value = q.grain; bloom.enabled = q.bloom > 0;
   for (const t of [composer.renderTarget1, composer.renderTarget2]) if (t.samples !== amostras()) { t.samples = amostras(); t.dispose(); }
   if (q.ao && !ao) {
@@ -164,6 +165,7 @@ world.camera = camera;
 const player = new Player(scene, camera, input);
 // Gente e animais: escolhidos e enviados logo antes de desenhar, quando a câmera e as posições do quadro já estão prontas
 const povo = new Povo(scene), rebanho = new Rebanho(scene);
+ligaSombras(renderer);
 scene.onBeforeRender = (r, s, cam) => { olho.abre(cam); povo.monta(world); rebanho.monta(world); for (const c of world.canteiros) c.monta(world.focus, world.detail); };
 const audio = new AudioEngine();
 const dialogue = new Dialogue(state, input, audio);

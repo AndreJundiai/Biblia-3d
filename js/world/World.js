@@ -6,8 +6,10 @@ import { materials } from './Materials.js';
 import { escalaUV } from './Cenario.js';
 import { placaVelha } from './Amostra.js';
 import { bake } from './Batch.js';
+import { Fila } from '../core/Fila.js';
 
-const HASH = 12;
+const HASH = 12, _xz = [0, 0], _solo = Array.from({ length: 4 }, () => ({ h: 0, deep: false })); let _is = 0;   // respostas reaproveitadas: quem chama lê na hora
+const LOSANGO = new THREE.OctahedronGeometry(0.22), BRILHO = Object.assign(new THREE.MeshBasicMaterial({ color: 0xffd27a, transparent: true, opacity: 0.9, fog: false }), { userData: { shared: true } });
 
 export class World {
   constructor(scene) {
@@ -24,7 +26,7 @@ export class World {
         const keep = o.geometry?.userData.keep;
         if (keep) { o.geometry.index = null; for (const k of keep) o.geometry.deleteAttribute(k); }
         o.geometry?.dispose?.();
-        if (o.isInstancedMesh) o.dispose();
+        if (o.isInstancedMesh || o.isBatchedMesh) o.dispose();
         const mats = Array.isArray(o.material) ? o.material : [o.material];
         mats.forEach(m => { if (m && !m.userData.shared) m.dispose?.(); });
       }
@@ -43,6 +45,8 @@ export class World {
     this.canteiros = [];                        // árvores, capim e vasos (core/Fila.js)
     this.movers = [];   // círculos que andam (carros, animais atrelados): {x, z, r, owner, v, h}
     this._grassHook = false;
+    this.marcas = null;
+    this.somem = []; this.someT = 0;            // coisas que deixam de ser desenhadas de longe
   }
 
   // Caixas de alvenaria montadas à mão ganham textura em escala real
@@ -52,6 +56,8 @@ export class World {
   fixed(obj) { this.medir(obj); this.root.add(obj); this.still.push(obj); return obj; }
   // Rua: a placa vale para o visual antigo; no novo ela vira calçamento no terreno
   rua(m, x, z, w, d, rot = 0) { this.pes.push({ x, z, w, d, rot, rua: true }); return this.add(placaVelha(m)); }
+  // De longe (alcance em metros) a coisa deixa de ser desenhada
+  some(o, x, z, alcance) { this.somem.push({ o, x, z, a: alcance }); return o; }
   bake() { bake(this.still, o => this.add(o)); this.still = []; }
   onUpdate(fn) { this.updaters.push(fn); return fn; }
   removeUpdate(fn) { this.updaters = this.updaters.filter(f => f !== fn); }
@@ -80,10 +86,9 @@ export class World {
   }
 
   groundAt(x, z) {
-    // Considera água: retorna altura do solo e se é água profunda.
+    // Considera água: retorna altura do solo e se é água profunda. O objeto vale até a quarta consulta seguinte.
     const h = this.heightAt(x, z);
-    if (this.water && h < this.water.level - 0.9) return { h, deep: true };
-    return { h, deep: false };
+    const s = _solo[_is = (_is + 1) & 3]; s.h = h; s.deep = !!this.water && h < this.water.level - 0.9; return s;
   }
 
   // h: altura do obstáculo acima do solo (usada para a câmera não atravessar paredes)
@@ -127,7 +132,7 @@ export class World {
   resolve(x, z, r, me = null) {
     if (me !== 'nav') for (const b of this.movers) {
       if (b.owner === me) continue; const dx = x - b.x, dz = z - b.z, min = r + b.r; if (dx > min || dx < -min || dz > min || dz < -min) continue;
-      const d = Math.hypot(dx, dz); if (d < min && d > 1e-4) { x = b.x + dx / d * min; z = b.z + dz / d * min; }
+      const d = Math.sqrt(dx * dx + dz * dz); if (d < min && d > 1e-4) { x = b.x + dx / d * min; z = b.z + dz / d * min; }
     }
     const cell = this.cellAt(x, z);
     if (cell) for (const b of cell) {
@@ -153,48 +158,40 @@ export class World {
     const B = this.bounds;
     x = Math.max(-B, Math.min(B, x));
     z = Math.max(-B, Math.min(B, z));
-    return [x, z];
+    _xz[0] = x; _xz[1] = z; return _xz;
   }
 
   // ---------------- Interativos
   interact(def) {
     const it = Object.assign({ radius: 3, label: 'Interagir', enabled: () => true, marker: true }, def);
     if (!(it.pos instanceof THREE.Vector3)) it.pos = new THREE.Vector3(it.pos[0], it.pos[1] ?? this.heightAt(it.pos[0], it.pos[2]), it.pos[2]);
-    if (it.marker) {
-      const m = new THREE.Mesh(new THREE.OctahedronGeometry(0.22), new THREE.MeshBasicMaterial({ color: 0xffd27a, transparent: true, opacity: 0.9, fog: false }));
-      m.position.copy(it.pos).add(new THREE.Vector3(0, it.markerHeight ?? 2.6, 0));
-      m.scale.setScalar(it.markerScale ?? 1);
-      it.mesh = m;
-      this.add(m);
-    }
     this.interactables.push(it);
     return it;
+  }
+  // Losangos sobre o que dá para usar: um desenho só, e só dos que estão perto
+  marcadores(t) {
+    if (!this.marcas) { this.marcas = new Fila(LOSANGO, [['instanceMatrix', 16]], BRILHO, { faz: false }); this.marcas.mesh.receiveShadow = false; this.root.add(this.marcas.mesh); }
+    const F = this.marcas, f = this.focus, sobe = Math.sin(t * 2.5) * 0.12, c = Math.cos(t * 2), s = Math.sin(t * 2); F.zera();
+    for (const it of this.interactables) {
+      if (!it.marker) continue; const p = it.pos; if (f && Math.abs(p.x - f.x) + Math.abs(p.z - f.z) > 170 || !it.enabled()) continue;
+      const k = it.markerScale ?? 1, o = F.vaga(), d = F.dados; d[o] = d[o + 10] = c * k; d[o + 2] = -s * k; d[o + 8] = s * k; d[o + 5] = k; d[o + 1] = d[o + 3] = d[o + 4] = d[o + 6] = d[o + 7] = d[o + 9] = d[o + 11] = 0;
+      d[o + 12] = p.x; d[o + 13] = p.y + (it.markerHeight ?? 2.6) + sobe; d[o + 14] = p.z; d[o + 15] = 1;
+    }
+    F.fecha();
   }
 
   nearestInteractable(pos) {
     let best = null, bestD = Infinity;
     for (const it of this.interactables) {
-      if (!it.enabled()) continue;
-      const d = Math.hypot(pos.x - it.pos.x, pos.z - it.pos.z);
-      if (d < it.radius && d < bestD && Math.abs(pos.y - it.pos.y) < 4) { best = it; bestD = d; }
+      const x = pos.x - it.pos.x, z = pos.z - it.pos.z, r = it.radius; if (x > r || x < -r || z > r || z < -r) continue;
+      const d = Math.sqrt(x * x + z * z); if (d < r && d < bestD && Math.abs(pos.y - it.pos.y) < 4 && it.enabled()) { best = it; bestD = d; }
     }
     return best;
   }
 
-  // O que a câmera vê neste quadro: quem está fora nem é enviado à placa de vídeo
-  look(camera) {
-    const v = this.view ||= { frustum: new THREE.Frustum(), pos: new THREE.Vector3(), m: new THREE.Matrix4() };
-    camera.updateMatrixWorld(); v.pos.copy(camera.position); v.frustum.setFromProjectionMatrix(v.m.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
-  }
-
   update(dt, t) {
-    if (this.camera) this.look(this.camera);
-    for (const it of this.interactables) {
-      if (!it.mesh) continue;
-      const on = it.enabled();
-      it.mesh.visible = on;
-      if (on) { it.mesh.rotation.y += dt * 2; it.mesh.position.y = it.pos.y + (it.markerHeight ?? 2.6) + Math.sin(t * 2.5) * 0.12; }
-    }
+    this.marcadores(t);
+    if ((this.someT -= dt) < 0 && this.focus) { this.someT = 0.4; const f = this.focus; for (const s of this.somem) { const x = s.x - f.x, z = s.z - f.z; s.o.visible = x * x + z * z < s.a * s.a; } }
     if (this.water) this.water.update(dt, this.focus);
     for (const c of this.crowds) c.update(dt, t);
     for (const fn of this.updaters) fn(dt, t);

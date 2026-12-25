@@ -1,7 +1,6 @@
 // Modelos do Blender para o cenário: casas, objetos e veículos (assets/environment, assets/vehicles).
 //
-// Casas e objetos fixos vão para lotes (BatchedMesh): um por material para o mundo inteiro, com corte pela câmera e nível
-// de detalhe por objeto. Assim uma vila de sessenta casas custa os mesmos poucos desenhos que uma só.
+// Casas e objetos fixos do mundo inteiro são desenhados em lotes (Lotes.js).
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
@@ -46,42 +45,3 @@ class Models {
   }
 }
 export const models = new Models();
-
-const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _p = new THREE.Vector3(), _s = new THREE.Vector3(), Y = new THREE.Vector3(0, 1, 0), _c = new THREE.Color();
-export class Scatter {
-  constructor(world) { this.world = world; this.items = []; }
-  // tint multiplica a cor das partes de pano; mats troca um material (Parede -> pedra da vila)
-  put(name, x, y, z, rot = 0, { s = 1, mats = null, tint = null, near = 26, far = 260 } = {}) {
-    if (!models.parts[name]) return null;
-    const it = { name, x, y, z, rot, s: Array.isArray(s) ? s : [s, s, s], mats, tint, near, far, ids: [[], []], lod: -1 };
-    this.items.push(it); return it;
-  }
-  build(glow) {
-    const lots = {};
-    for (const it of this.items) [0, 1].forEach(l => models.parts[it.name][l].forEach(([m, g]) => { const v = it.mats?.[m] ?? '', L = lots[m + '|' + v] ||= { m, v, geos: new Map(), uses: [], nv: 0, ni: 0 }; if (!L.geos.has(g)) { L.geos.set(g, 0); L.nv += g.attributes.position.count; L.ni += g.index.count; } L.uses.push([it, l, g]); }));
-    this.lots = [];
-    for (const k in lots) {
-      const L = lots[k], mat = L.m === 'Janela' || L.m === 'Chama' ? glow(L.m) : modelMaterial(L.m, L.v, true), b = new THREE.BatchedMesh(L.uses.length, L.nv, L.ni, mat);
-      b.sortObjects = false; b.castShadow = b.receiveShadow = L.m !== 'Janela' && L.m !== 'Chama';
-      for (const g of L.geos.keys()) L.geos.set(g, b.addGeometry(g));
-      const tinted = L.m === 'Pano';
-      for (const [it, l, g] of L.uses) {
-        const id = b.addInstance(L.geos.get(g)); _m.compose(_p.set(it.x, it.y, it.z), _q.setFromAxisAngle(Y, it.rot), _s.set(...it.s)); b.setMatrixAt(id, _m);
-        if (tinted) b.setColorAt(id, _c.set(it.tint ?? 0xffffff)); b.setVisibleAt(id, false); it.ids[l].push([b, id]);
-      }
-      b.computeBoundingSphere(); this.world.add(b); this.lots.push(b);
-    }
-    this.k = 0; this.refresh(true);
-  }
-  setVisible(it, on) { it.hidden = !on; this.apply(it, on ? it.want ?? 1 : -1); }
-  apply(it, lod) { if (it.lod === lod) return; it.lod = lod; it.ids.forEach((a, l) => a.forEach(([b, id]) => b.setVisibleAt(id, l === lod))); }
-  refresh(all = false) {
-    const f = this.world.focus; if (!f || !this.items.length) return;
-    if (this.last && Math.hypot(f.x - this.last[0], f.z - this.last[1]) > 25) all = true; this.last = [f.x, f.z];   // mudança brusca de lugar
-    const n = all ? this.items.length : Math.ceil(this.items.length / 20), K = this.scale ?? 1;                 // um vigésimo por quadro
-    for (let i = 0; i < n; i++) {
-      const it = this.items[this.k = (this.k + 1) % this.items.length], d = Math.hypot(it.x - f.x, it.z - f.z), h = it.lod >= 0 ? 2 : 0;
-      it.want = d > it.far * K + h ? -1 : d < it.near * K + (it.lod === 0 ? 3 : 0) ? 0 : 1; if (!it.hidden) this.apply(it, it.want);
-    }
-  }
-}

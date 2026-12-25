@@ -27,7 +27,7 @@ export class Cart {
     glow ||= Object.assign(modelMaterial('Chama').clone(), {}); glow.userData.shared = true;
     this.root.traverse(o => { if (o.name) this.nodes[o.name] = o; });
     this.mats = m => m === 'Chama' ? glow : modelMaterial(m, m === 'Tinta' ? PAINT[paint] : '');
-    const h = casco(kind, this.nodes, this.group, this.mats, PAINT[paint]); this.esq = h.esq; this.lods = [h.perto, h.longe];
+    const h = casco(kind, this.nodes, this.group, PAINT[paint]); this.esq = h.esq; this.lods = [h.perto, h.longe];
     for (const w of this.d.rodas) this.wheels.push([this.nodes[w[0]], w]);
     for (let i = 1; this.nodes['Part_' + i]; i++) this.parts.push(this.nodes['Part_' + i]);
     this.axle = this.nodes.Axle_Front ?? null; this.base = new THREE.Object3D(); // referência do chão, sem o balanço da caixa
@@ -44,7 +44,7 @@ export class Cart {
 
   place(x, z, heading = this.body.heading) { this.body.place(x, z, heading, this.ground); this.show(0); this.snap = true; }
   setLod(k) { if (k === this.lod) return; this.lod = k; this.lods.forEach((l, i) => l.forEach(m => { m.visible = i === k; })); this.reins.visible = k === 0; }
-  setVisible(on) { this.group.visible = on; for (const a of this.animals) a.group.visible = on; if (this.driver) this.driver.visible = on; for (const p of this.passengers) p.visible = on; }
+  setVisible(on) { this.group.visible = on; this.reins.visible = on && this.lod === 0; for (const a of this.animals) a.group.visible = on; if (this.driver) this.driver.visible = on; for (const p of this.passengers) p.visible = on; }
   dispose() { const r = this.world.root; r.remove(this.group, this.reins); for (const a of this.animals) r.remove(a.group); if (this.driver?.userData?.human) r.remove(this.driver); for (const p of this.passengers) r.remove(p); for (const q of this.debris) r.remove(q.o); }
 
   // Onde o carro não pode entrar: muros, outros carros, água funda e degraus altos
@@ -108,7 +108,7 @@ export class Cart {
   }
   // Mãos nas rédeas: puxam para trás ao frear e para o lado ao virar
   hands() {
-    const b = this.body, pull = b.brake > 0.3 || (b.throttle < 0 && b.v > 0.3) ? 0.14 : 0, r = this.d.redeas, seat = this.seat(_v).clone();
+    const b = this.body, pull = b.brake > 0.3 || (b.throttle < 0 && b.v > 0.3) ? 0.14 : 0, r = this.d.redeas;
     [1, -1].forEach((q, i) => { const turn = b.steer * 0.12 * q; this.reinPos[i].set(r[0] + q * 0.13, r[1] + 0.02 * Math.sin((b.wheels[0].spin || 0) * 2) * Math.min(1, Math.abs(b.v) / 3), r[2] - pull - Math.max(0, turn) * 1.2 - 0.12).applyMatrix4(this.group.matrixWorld); });
     return this.reinPos;
   }
