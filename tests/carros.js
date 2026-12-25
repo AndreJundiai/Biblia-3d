@@ -17,7 +17,7 @@ require('./navegador.js')('carros', `
   ok(Math.abs(P.cart.body.v) < .05, 'freio de mão para o carro'); S.toggleMount(); await sim(.8); ok(!P.cart && Math.hypot(P.pos.x - c.pos.x, P.pos.z - c.pos.z) > 1, 'F desce ao lado');
   // carro próprio: compra, dano, conserto, gravação
   S.save.money = 100; const own = T.buy('carroca'); ok(own && T.own === own && S.save.cart.kind === 'carroca', 'comprar entrega o carro'); const so = own.seat(P._t.clone()); go(so.x + 1.5, so.z); S.toggleMount(); ok(P.cart === own, 'e dá para subir nele');
-  own.body.damage = .7; own.wear(); own.body.damage = 1; own.wear(); await sim(.6); ok(own.parts.filter(p => p[0].userData.gone).length === 3 && own.lost, 'dano solta peças e a roda'); S.toggleMount(); await sim(1);
+  own.body.damage = .7; own.wear(); own.body.damage = 1; own.wear(); await sim(.6); ok(own.parts.filter(p => p.userData.gone).length === 3 && own.lost, 'dano solta peças e a roda'); S.toggleMount(); await sim(1);
   go(own.pos.x + 1.9, own.pos.z); const e = S.extra(); ok(e && /Consertar/.test(e.label), 'E oferece o conserto', e && e.label); S.repair(own); G.turbo(1); for (let i = 0; i < 80 && S.fixing; i++) await wait(100); G.turbo(0); ok(own.body.damage === 0 && !own.lost, 'conserto devolve a roda', own.body.damage + ' ' + S.fixing);
   // ladeira de verdade: Descida para Jericó, carro solto e freado
   const R = T.drivers.length && S.travel[0].road; let best = [0]; for (let x = -200; x < 200; x += 5) for (let z = -200; z < 200; z += 5) { const g = W.heightAt(x, z), k = (W.heightAt(x, z + 3) - W.heightAt(x, z - 3)) / 6; if (g > 3 && k > .12 && k < .25 && k > best[0] && T.freeAt('carroca', x, z, 0)) best = [k, x, z]; }

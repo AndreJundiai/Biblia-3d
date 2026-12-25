@@ -6,6 +6,7 @@ import { materials, pbr, modelMaterial } from '../world/Materials.js';
 import { parede, folhas, planta } from '../world/Amostra.js';
 import { models, Scatter } from '../world/Models.js';
 import { rng, fbm, smoothstep } from '../core/Noise.js';
+import { Canteiros } from '../core/Fila.js';
 import { TOWNS, ROADS, TRACK, FIELDS, LAKE, HALF, roadDist, roadAt, fieldAt, biome, jordanX, terraHeight, drawHousesOnMap } from './geography.js';
 
 const CLOTHS = [0x9c3b2b, 0x2f4a7a, 0xc9a24a, 0x6b5a7a, 0x7a8456, 0xd8ccb0];
@@ -324,24 +325,27 @@ function blob(r, x, y, z, seed, sy = 0.8, det = 2) {
   for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i); const n = 0.78 + 0.42 * fbm(v.x * 2.4 + seed + 9, v.y * 2.4 + v.z * 2.1 + 9, 3, 5); p.setXYZ(i, v.x * n * r + x, v.y * n * r * sy + y, v.z * n * r + z); g.attributes.normal.setXYZ(i, v.x, v.y * 0.8 + 0.35, v.z); }
   return g;
 }
+let moldes = null;
 function templates() {
-  const trunk = (r1, r2, h, bend = 0) => { const g = new THREE.CylinderGeometry(r2, r1, h, 7, 5).translate(0, h / 2, 0), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const k = p.getY(i) / h; p.setX(i, p.getX(i) + bend * k * k + Math.sin(k * 6) * 0.05); } g.computeVertexNormals(); return g; };
-  const frond = () => { const parts = []; for (let i = 0; i < 13; i++) { const g = new THREE.PlaneGeometry(0.75, 2.9, 2, 5).rotateX(-Math.PI / 2).translate(0, 0, 1.5), p = g.attributes.position; for (let k = 0; k < p.count; k++) { const z = p.getZ(k), w = Math.sin(Math.min(1, z / 2.9) * 2.6 + 0.35); p.setX(k, p.getX(k) * w); p.setY(k, 0.75 * z - 0.36 * z * z * (0.8 + (i % 3) * 0.18) - Math.abs(p.getX(k)) * 0.5); } g.rotateY(i * 2.399); g.translate(0.75, 6.1, 0); g.computeVertexNormals(); parts.push([g, i % 2 ? 0x55702c : 0x6b8236, 0.6]); } return parts; };
-  return {
-    oliveira: { geo: colored([[trunk(0.36, 0.2, 2, 0.2), 0x8a7256], [blob(1.35, 0.2, 2.7, 0, 1), 0x98a676, 0.4], [blob(1.05, -0.8, 2.4, 0.5, 4, 0.8, 1), 0x8a9966, 0.4], [blob(1, 0.9, 2.3, -0.5, 7, 0.8, 1), 0xa5b283, 0.4]]), r: 0.4 },
-    palmeira: { geo: colored([[trunk(0.24, 0.17, 6.2, 0.75), 0x7a6248], ...frond(), [blob(0.35, 0.8, 5.8, 0.2, 2, 1, 1), 0x9a5a24]]), r: 0.3 },
-    cipreste: { geo: colored([[trunk(0.16, 0.1, 1.2), 0x8a7256], [blob(0.85, 0, 4, 0, 3, 3.9), 0x5a7038, 0.35]]), r: 0.35 },
-    carvalho: { geo: colored([[trunk(0.32, 0.2, 2.2, -0.15), 0x8a7256], [blob(1.8, 0, 3.5, 0, 11, 0.82), 0x6f8a40, 0.35], [blob(1.3, 1.1, 2.9, 0.6, 15, 0.8, 1), 0x7f9a4a, 0.4], [blob(1.2, -1.1, 3, -0.5, 19, 0.8, 1), 0x64803a, 0.4]]), r: 0.4 },
-    arbusto: { geo: colored([[blob(0.55, 0, 0.3, 0, 6, 0.75, 1), 0x74743e], [blob(0.38, 0.45, 0.24, 0.2, 8, 0.7, 1), 0x868248]]) },
-    videira: { geo: colored([[trunk(0.06, 0.04, 1.1), 0x5a4330], [blob(0.6, 0, 1.15, 0, 5, 0.6, 1), 0x5f7a2e], [blob(0.13, 0.35, 0.8, 0.2, 5, 1.4, 1), 0x4a2454], [blob(0.13, -0.3, 0.78, -0.2, 6, 1.4, 1), 0x4a2454]]), r: 0.3 },
-    pedra: { geo: colored([[blob(0.8, 0, 0.2, 0, 21, 0.65, 1), 0x9a8a70]]), rock: true },
+  if (moldes) return moldes;
+  const trunk = (r1, r2, h, bend = 0, n = 7, v = 5) => { const g = new THREE.CylinderGeometry(r2, r1, h, n, v).translate(0, h / 2, 0), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const k = p.getY(i) / h; p.setX(i, p.getX(i) + bend * k * k + Math.sin(k * 6) * 0.05); } g.computeVertexNormals(); return g; };
+  const frond = (n = 13, u = 2, w = 5) => { const parts = []; for (let i = 0; i < n; i++) { const g = new THREE.PlaneGeometry(0.75, 2.9, u, w).rotateX(-Math.PI / 2).translate(0, 0, 1.5), p = g.attributes.position; for (let k = 0; k < p.count; k++) { const z = p.getZ(k), w = Math.sin(Math.min(1, z / 2.9) * 2.6 + 0.35); p.setX(k, p.getX(k) * w * (u < 2 ? 1.25 : 1)); p.setY(k, 0.75 * z - 0.36 * z * z * (0.8 + (i % 3) * 0.18) - Math.abs(p.getX(k)) * 0.5); } g.rotateY(i * 2.399); g.translate(0.75, 6.1, 0); g.computeVertexNormals(); parts.push([g, i % 2 ? 0x55702c : 0x6b8236, 0.6]); } return parts; };
+  // geo: de perto · longe: a mesma silhueta com poucos triângulos, para depois de uns 50 m
+  return moldes = {
+    oliveira: { geo: colored([[trunk(0.36, 0.2, 2, 0.2), 0x8a7256], [blob(1.35, 0.2, 2.7, 0, 1), 0x98a676, 0.4], [blob(1.05, -0.8, 2.4, 0.5, 4, 0.8, 1), 0x8a9966, 0.4], [blob(1, 0.9, 2.3, -0.5, 7, 0.8, 1), 0xa5b283, 0.4]]), longe: colored([[trunk(0.36, 0.2, 2, 0.2, 3, 1), 0x8a7256], [blob(1.62, 0.05, 2.6, 0, 1, 0.72, 1), 0x98a676, 0.4]]), r: 0.4 },
+    palmeira: { geo: colored([[trunk(0.24, 0.17, 6.2, 0.75), 0x7a6248], ...frond(), [blob(0.35, 0.8, 5.8, 0.2, 2, 1, 1), 0x9a5a24]]), longe: colored([[trunk(0.24, 0.17, 6.2, 0.75, 3, 2), 0x7a6248], ...frond(9, 1, 2)]), r: 0.3 },
+    cipreste: { geo: colored([[trunk(0.16, 0.1, 1.2), 0x8a7256], [blob(0.85, 0, 4, 0, 3, 3.9), 0x5a7038, 0.35]]), longe: colored([[blob(0.86, 0, 3.9, 0, 3, 3.95, 1), 0x5a7038, 0.35]]), r: 0.35 },
+    carvalho: { geo: colored([[trunk(0.32, 0.2, 2.2, -0.15), 0x8a7256], [blob(1.8, 0, 3.5, 0, 11, 0.82), 0x6f8a40, 0.35], [blob(1.3, 1.1, 2.9, 0.6, 15, 0.8, 1), 0x7f9a4a, 0.4], [blob(1.2, -1.1, 3, -0.5, 19, 0.8, 1), 0x64803a, 0.4]]), longe: colored([[trunk(0.32, 0.2, 2.2, -0.15, 3, 1), 0x8a7256], [blob(2.12, 0, 3.3, 0, 11, 0.72, 1), 0x6f8a40, 0.35]]), r: 0.4 },
+    arbusto: { geo: colored([[blob(0.55, 0, 0.3, 0, 6, 0.75, 1), 0x74743e], [blob(0.38, 0.45, 0.24, 0.2, 8, 0.7, 1), 0x868248]]), longe: colored([[blob(0.66, 0.12, 0.28, 0.05, 6, 0.66, 0), 0x74743e]]), alcance: 260 },
+    videira: { geo: colored([[trunk(0.06, 0.04, 1.1), 0x5a4330], [blob(0.6, 0, 1.15, 0, 5, 0.6, 1), 0x5f7a2e], [blob(0.13, 0.35, 0.8, 0.2, 5, 1.4, 1), 0x4a2454], [blob(0.13, -0.3, 0.78, -0.2, 6, 1.4, 1), 0x4a2454]]), longe: colored([[trunk(0.06, 0.04, 1.1, 0, 3, 1), 0x5a4330], [blob(0.62, 0, 1.12, 0, 5, 0.6, 0), 0x5f7a2e]]), r: 0.3 },
+    pedra: { geo: colored([[blob(0.8, 0, 0.2, 0, 21, 0.65, 1), 0x9a8a70]]), longe: colored([[blob(0.82, 0, 0.2, 0, 21, 0.65, 0), 0x9a8a70]]), rock: true, alcance: 420 },
   };
 }
 export const vines = [];
 export function buildNature(world, scale = 1) {
-  const T = templates(), r = rng(4242), C = 200, cells = {};
+  const T = templates(), r = rng(4242), pes = [];
   vines.length = 0;
-  const put = (k, x, z, s, y = terraHeight(x, z)) => { (cells[`${k}|${Math.floor((x + HALF) / C)}|${Math.floor((z + HALF) / C)}`] ||= []).push([x, y, z, s, r() * 6.28]); if (T[k].r) world.addCircleCollider(x, z, T[k].r * s); };
+  const put = (k, x, z, s, y = terraHeight(x, z)) => { pes.push([k, x, y, z, s, r() * 6.28]); if (T[k].r) world.addCircleCollider(x, z, T[k].r * s); };
   const inTown = (x, z) => { for (const id in TOWNS) { const t = TOWNS[id], q = Math.hypot(x - t.x, z - t.z); if (q < t.R + 3) return 1; } return 0; };
   const slope = (x, z) => Math.abs(terraHeight(x + 2, z) - terraHeight(x - 2, z)) + Math.abs(terraHeight(x, z + 2) - terraHeight(x, z - 2));
   for (let i = 0; i < 15000 * scale; i++) {
@@ -359,19 +363,16 @@ export function buildNature(world, scale = 1) {
   }
   for (const id in TOWNS) { const t = TOWNS[id]; for (let i = 0; i < 9; i++) { const a = r() * 6.28, q = t.R * (1.04 + r() * 0.2), x = t.x + Math.sin(a) * q, z = t.z + Math.cos(a) * q; if (roadDist(x, z) > 5 && terraHeight(x, z) > 1.8 && id !== 'jerusalem') put(id === 'cesareia' || id === 'jerico' ? 'palmeira' : r() < 0.5 ? 'cipreste' : 'oliveira', x, z, 0.9 + r() * 0.3); } }
   for (const f of FIELDS) if (f.kind === 'vinha') for (let u = -f.w / 2 + 2; u < f.w / 2; u += 4) for (let v = -f.d / 2 + 1.5; v < f.d / 2; v += 2.1) { const x = f.x + u, z = f.z + v; if (roadDist(x, z) > 3) { put('videira', x, z, 0.9 + r() * 0.25); vines.push([x, z]); } }
-  const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, side: THREE.DoubleSide });
-  mat.onBeforeCompile = sh => { sh.uniforms.uT = wind; sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform float uT;').replace('#include <begin_vertex>', '#include <begin_vertex>\nfloat wk = max(0., position.y - 1.) * .014; transformed.x += sin(uT * 1.3 + instanceMatrix[3][0] * .3 + position.z) * wk; transformed.z += cos(uT * 1.1 + instanceMatrix[3][2] * .3 + position.x) * wk;'); };
-  folhas(mat);
-  const rockMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, flatShading: true });
-  const d = new THREE.Object3D(), list = [], col = new THREE.Color();
-  for (const key in cells) {
-    const [k, ci, cj] = key.split('|'), a = cells[key], m = new THREE.InstancedMesh(T[k].geo, T[k].rock ? rockMat : mat, a.length);
-    a.forEach(([x, y, z, s, rot], i) => { d.position.set(x, y - 0.06, z); d.rotation.set(0, rot, 0); d.scale.set(s, s * (0.9 + (rot % 1) * 0.2), s); d.updateMatrix(); m.setMatrixAt(i, d.matrix); const v = 0.85 + (rot * 7 % 1) * 0.3; m.setColorAt(i, col.setRGB(v * 1.02, v, v * 0.94)); });
-    m.castShadow = m.receiveShadow = true; m.computeBoundingSphere();
-    world.add(m); list.push([m, (+ci + 0.5) * C - HALF, (+cj + 0.5) * C - HALF, k === 'arbusto' ? 260 : k === 'pedra' ? 420 : 680]);
-  }
-  world.onUpdate(dt => { wind.value += dt; const f = world.focus; if (f) for (let i = 0; i < list.length; i++) { const l = list[i], dx = f.x - l[1], dz = f.z - l[2]; l[0].visible = dx * dx + dz * dz < l[3] * l[3]; } });
+  const mat = folhagem ||= new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, side: THREE.DoubleSide }), novo = !mat.userData.shared; mat.userData.shared = true;
+  if (novo) mat.onBeforeCompile = sh => { sh.uniforms.uT = wind; sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform float uT;').replace('#include <begin_vertex>', '#include <begin_vertex>\nfloat wk = max(0., position.y - 1.) * .014; transformed.x += sin(uT * 1.3 + instanceMatrix[3][0] * .3 + position.z) * wk; transformed.z += cos(uT * 1.1 + instanceMatrix[3][2] * .3 + position.x) * wk;'); };
+  if (novo) folhas(mat);
+  const rockMat = rocha ||= new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, flatShading: true }); rockMat.userData.shared = true;
+  const d = new THREE.Object3D(), col = new THREE.Color(), tipos = {}; for (const k in T) tipos[k] = { perto: T[k].geo, longe: T[k].longe, material: T[k].rock ? rockMat : mat, alcance: T[k].alcance ?? 680, corte: 55 };
+  const mata = new Canteiros(world, tipos, { alto: 7 });
+  for (const [k, x, y, z, s, rot] of pes) { d.position.set(x, y - 0.06, z); d.rotation.set(0, rot, 0); d.scale.set(s, s * (0.9 + (rot % 1) * 0.2), s); d.updateMatrix(); const v = 0.85 + (rot * 7 % 1) * 0.3; mata.poe(k, d.matrix, col.setRGB(v * 1.02, v, v * 0.94)); }
+  mata.pronto(); world.onUpdate(dt => { wind.value += dt; });
 }
+let folhagem = null, rocha = null;
 const SIZE_IN = 1490;
 const wind = { value: 0 };
 
@@ -380,19 +381,20 @@ export class Jars {
   constructor(world, ctx) {
     this.world = world; this.ctx = ctx; this.spots = jarSpots.filter(([x, z]) => { const [a, b] = world.resolve(x, z, 0.25); return Math.hypot(a - x, b - z) < 0.05; });
     const g = new THREE.LatheGeometry([[0, 0], [0.13, 0.01], [0.25, 0.26], [0.27, 0.44], [0.2, 0.64], [0.1, 0.74], [0.14, 0.83], [0.1, 0.82]].map(([a, b]) => new THREE.Vector2(a, b)), 12);
-    this.mesh = new THREE.InstancedMesh(g, new THREE.MeshStandardMaterial({ color: 0x96603f, roughness: 0.88, side: THREE.DoubleSide }), this.spots.length);
+    this.mat = new THREE.MeshStandardMaterial({ color: 0x96603f, roughness: 0.88, side: THREE.DoubleSide }); this.lote = new Canteiros(world, { vaso: { perto: g, material: this.mat, alcance: 90 } }, { lado: 24, alto: 1 });
     this.broken = new Array(this.spots.length).fill(0); this.d = new THREE.Object3D();
-    this.spots.forEach((_, i) => this.show(i, true)); this.mesh.castShadow = true; this.mesh.frustumCulled = false; world.add(this.mesh);
+    const um = new THREE.Color(1, 1, 1); this.onde = this.spots.map((_, i) => this.lote.poe('vaso', this.pose(i, true), um)); this.lote.pronto();
     this.shard = [];
   }
-  show(i, on) { const [x, z] = this.spots[i], s = on ? 0.9 + (i * 37 % 10) * 0.035 : 0.0001; this.d.position.set(x, this.world.heightAt(x, z), z); this.d.rotation.set(0, i, 0); this.d.scale.setScalar(s); this.d.updateMatrix(); this.mesh.setMatrixAt(i, this.d.matrix); this.mesh.instanceMatrix.needsUpdate = true; }
+  show(i, on) { this.lote.mexe(this.onde[i], this.pose(i, on)); }
+  pose(i, on) { const [x, z] = this.spots[i], s = on ? 0.9 + (i * 37 % 10) * 0.035 : 0.0001; this.d.position.set(x, this.world.heightAt(x, z), z); this.d.rotation.set(0, i, 0); this.d.scale.setScalar(s); this.d.updateMatrix(); return this.d.matrix; }
   hit(pos, r) { // devolve quantos quebraram
     let n = 0;
     for (let i = 0; i < this.spots.length; i++) { const [x, z] = this.spots[i]; if (this.broken[i] || Math.abs(x - pos.x) > r || Math.abs(z - pos.z) > r || Math.hypot(x - pos.x, z - pos.z) > r) continue; this.broken[i] = 90; this.show(i, false); this.burst(x, z); n++; }
     return n;
   }
   burst(x, z) {
-    const y = this.world.heightAt(x, z), geo = this.sg ||= new THREE.TetrahedronGeometry(0.13), m = new THREE.InstancedMesh(geo, this.mesh.material, 12); m.frustumCulled = false;
+    const y = this.world.heightAt(x, z), geo = this.sg ||= new THREE.TetrahedronGeometry(0.13), m = new THREE.InstancedMesh(geo, this.mat, 12); m.frustumCulled = false;
     this.world.add(m); this.shard.push({ m, t: 2.2, p: Array.from({ length: 12 }, () => ({ x, y: y + 0.3, z, vx: (Math.random() - 0.5) * 4, vy: 1.5 + Math.random() * 3, vz: (Math.random() - 0.5) * 4, r: Math.random() * 6 })) , y });
   }
   update(dt) {
@@ -409,12 +411,11 @@ export class GrassField {
   constructor(world, makeKit, scale) {
     this.world = world; this.CELL = 11; this.K = scale > 0.6 ? 9 : 7; this.per = Math.round(150 * scale);
     const { geo, mat } = makeKit({ color: 0x75803a, tip: 0xc2b566 });
-    this.d = new THREE.Object3D(); this.cells = new Map(); this.free = [];
-    this.col = new THREE.Color();
-    for (let i = 0; i < this.K * this.K; i++) { const m = new THREE.InstancedMesh(geo, mat, this.per); m.receiveShadow = true; m.setColorAt(0, this.col.set(1, 1, 1)); world.add(m); m.visible = false; this.free.push(m); }
+    this.d = new THREE.Object3D(); this.cells = new Map(); this.col = new THREE.Color();
+    this.lote = new Canteiros(world, { capim: { perto: geo, material: mat, alcance: 90 } }, { lado: this.CELL, alto: 0.8, sombra: false });
   }
-  fill(m, ci, cj) {
-    const r = rng(ci * 7919 + cj * 104729 + 5), C = this.CELL; let n = 0;
+  fill(ci, cj) {
+    const r = rng(ci * 7919 + cj * 104729 + 5), C = this.CELL; let q = null;
     for (let i = 0; i < this.per; i++) {
       const x = (ci + r()) * C, z = (cj + r()) * C, s = r(), a = r(), h = terraHeight(x, z);
       const f = fieldAt(x, z), b = biome(x, z);
@@ -423,19 +424,19 @@ export class GrassField {
       let town = false; for (const id in TOWNS) { const t = TOWNS[id]; if (Math.hypot(x - t.x, z - t.z) < t.R * 0.97) { town = true; break; } }
       if (town && s > 0.08) continue;
       this.d.position.set(x, h - 0.03, z); this.d.rotation.set(0, a * 40, 0);
-      const H = f ? 0.95 + s * 0.3 : 0.25 + s * 0.4; this.d.scale.set(f ? 1.1 : 0.55 + s * 0.6, H, f ? 1.1 : 0.55 + s * 0.6); this.d.updateMatrix(); m.setMatrixAt(n, this.d.matrix);
-      if (f) this.col.setRGB(1.5, 1.15, 0.6); else this.col.setRGB(1.25 - b.green * 0.45, 1, 0.8); m.setColorAt(n, this.col); n++;
+      const H = f ? 0.95 + s * 0.3 : 0.25 + s * 0.4; this.d.scale.set(f ? 1.1 : 0.55 + s * 0.6, H, f ? 1.1 : 0.55 + s * 0.6); this.d.updateMatrix();
+      if (f) this.col.setRGB(1.5, 1.15, 0.6); else this.col.setRGB(1.25 - b.green * 0.45, 1, 0.8); q = this.lote.poe('capim', this.d.matrix, this.col).b;
     }
-    m.count = n; m.visible = n > 0; m.instanceMatrix.needsUpdate = true; m.instanceColor.needsUpdate = true; if (n) m.computeBoundingSphere();
+    if (q) this.lote.fecha(q);
   }
   update(all = false) {
     const f = this.world.focus, C = this.CELL, h = this.K >> 1, ci = Math.floor(f.x / C), cj = Math.floor(f.z / C);
-    for (const [k, c] of this.cells) if (Math.abs(c.i - ci) > h || Math.abs(c.j - cj) > h) { c.m.visible = false; this.free.push(c.m); this.cells.delete(k); }
+    for (const [k, c] of this.cells) if (Math.abs(c.i - ci) > h || Math.abs(c.j - cj) > h) { this.lote.tira(c.i * 100003 + c.j); this.cells.delete(k); }
     let left = all ? 999 : 3;
     for (let q = 0; q <= h && left > 0; q++) for (let i = -q; i <= q && left > 0; i++) for (let j = -q; j <= q && left > 0; j++) {
       if (Math.max(Math.abs(i), Math.abs(j)) !== q) continue;
-      const k = (ci + i) + '|' + (cj + j); if (this.cells.has(k) || !this.free.length) continue;
-      const m = this.free.pop(); this.fill(m, ci + i, cj + j); this.cells.set(k, { m, i: ci + i, j: cj + j }); left--;
+      const k = (ci + i) + '|' + (cj + j); if (this.cells.has(k)) continue;
+      this.fill(ci + i, cj + j); this.cells.set(k, { i: ci + i, j: cj + j }); left--;
     }
   }
 }

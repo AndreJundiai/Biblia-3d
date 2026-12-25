@@ -3,7 +3,7 @@
 // perseguir, golpear, cair e levantar).
 import * as THREE from 'three';
 import { materials, PIGMENTS, SKIN_TONES } from '../world/Materials.js';
-import { CrowdSet, POSE, HAND, COVER } from '../characters/Humanoid.js';
+import { aparencia, perto, CARA, POSE, HAND, COVER } from '../characters/Humanoid.js';
 import { rng } from '../core/Noise.js';
 import { cast } from '../characters/People.js';
 
@@ -14,7 +14,7 @@ const CELL = 2.5;
 const STRIKE_TIME = 0.75;
 
 export class Crowd {
-  constructor(world, { count = 120, area = { x: 0, z: 0, w: 60, d: 60 }, seed = 7, palette = PIGMENTS, guards = 0, hostile = 0, bandits = 0, speed = 1.2, palms = false, sleepR = Infinity, detail = 0.6 } = {}) {
+  constructor(world, { count = 120, area = { x: 0, z: 0, w: 60, d: 60 }, seed = 7, palette = PIGMENTS, guards = 0, hostile = 0, bandits = 0, speed = 1.2, palms = false, sleepR = Infinity } = {}) {
     Object.assign(this, { world, count, area, palette, sleepR });
     this.r = rng(seed);
     this.baseSpeed = speed;
@@ -29,8 +29,7 @@ export class Crowd {
     this.onStrike = null;       // (i) → golpe do agente i acertou o alvo da perseguição
     this.alive = true;
 
-    this.set = new CrowdSet(count, detail);
-    world.add(this.set.mesh);
+    this.on = new Uint8Array(count); this.cara = new Float32Array(count * CARA); this.anim = new Float32Array(count * 4);   // quem aparece e como: o Povo (Humanoid.js) desenha
     this.looks = [];
     for (let i = 0; i < count; i++) {
       this.place(i);
@@ -79,7 +78,7 @@ export class Crowd {
       look = { tone: 0.86 + this.r() * 0.22, robe: pick(this.palette), skin, face, hood: k === 2 ? 0xa82a1c : pick(this.palette), cover: covered || k === 2 ? undefined : COVER.NONE, long: face !== 'youth' && this.r() < 0.85, mantle: this.r() < 0.45, hand: face === 'elder' ? HAND.STAFF : HAND.NONE };
     }
     this.looks[i] = look;
-    this.set.setLook(i, look);
+    aparencia(look, this.cara, i);
   }
 
   blocked(x, z) {
@@ -163,7 +162,7 @@ export class Crowd {
     if (this.sleepR < Infinity) {
       const f = W.focus, a = this.area;
       const far = !this.alive || (f && Math.hypot(Math.max(0, Math.abs(f.x - a.x) - a.w / 2), Math.max(0, Math.abs(f.z - a.z) - a.d / 2)) > this.sleepR);
-      this.set.mesh.visible = !far; this.asleep = far;
+      this.asleep = far;
       if (far) return;
     }
     grid.clear();
@@ -176,7 +175,7 @@ export class Crowd {
     for (let i = 0; i < n; i++) {
       const st = this.state[i];
       if (st === STATE.HOME) { this.timer[i] -= dt; this.brain.inside(i); }
-      if (st === STATE.GONE || st === STATE.HOME) { this.set.hide(i); continue; }
+      if (st === STATE.GONE || st === STATE.HOME) { this.on[i] = 0; continue; }
       let tx = this.tx[i], tz = this.tz[i], spd = this.speed[i], still = false;
       this.timer[i] -= dt; this.cool[i] -= dt;
       this.face[i] = NaN; this.glide[i] = 0;
@@ -277,17 +276,10 @@ export class Crowd {
       }
       if (this.act[i] && v < 0.4) pose = this.act[i]; if (this.brain && pose === POSE.TALK && !this.act[i] && this.pause[i] <= 0) pose = POSE.NORMAL;
       const act = this.actors?.[i];
-      if (act) { this.dress(i, act, dt, Math.max(v, this.glide[i]), pose, st, y); this.set.hide(i); if (this.palms) { d.position.set(this.px[i], y, this.pz[i]); d.rotation.set(0, this.heading[i], Math.sin(t * 3.5 + this.phase[i]) * 0.1); d.scale.setScalar(1); d.updateMatrix(); this.palms.setMatrixAt(i, d.matrix); } continue; }
-      this.set.setAnim(i, this.phase[i], amp, pose, k);
-      const f = this.fall[i];
-      d.position.set(this.px[i], y + f * 0.18, this.pz[i]);
-      d.rotation.set(-f * 1.5, this.heading[i], 0);
-      d.scale.setScalar(this.size[i]);
-      d.updateMatrix();
-      this.set.setMatrixAt(i, d.matrix);
-      if (this.palms) { d.rotation.z = Math.sin(t * 3.5 + this.phase[i]) * 0.1; d.updateMatrix(); this.palms.setMatrixAt(i, d.matrix); }
+      if (act) { this.dress(i, act, dt, Math.max(v, this.glide[i]), pose, st, y); this.on[i] = 0; if (this.palms) { d.position.set(this.px[i], y, this.pz[i]); d.rotation.set(0, this.heading[i], Math.sin(t * 3.5 + this.phase[i]) * 0.1); d.scale.setScalar(1); d.updateMatrix(); this.palms.setMatrixAt(i, d.matrix); } continue; }
+      const A = this.anim, j = i * 4; this.on[i] = 1; A[j] = this.phase[i]; A[j + 1] = amp; A[j + 2] = perto(pose); A[j + 3] = k;
+      if (this.palms) { const f = this.fall[i]; d.position.set(this.px[i], y + f * 0.18, this.pz[i]); d.rotation.set(-f * 1.5, this.heading[i], Math.sin(t * 3.5 + this.phase[i]) * 0.1); d.scale.setScalar(this.size[i]); d.updateMatrix(); this.palms.setMatrixAt(i, d.matrix); }
     }
-    this.set.flush(W.view, W.detail);
     if (this.palms) this.palms.instanceMatrix.needsUpdate = true;
   }
 

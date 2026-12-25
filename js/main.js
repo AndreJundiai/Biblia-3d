@@ -1,6 +1,7 @@
 // Ponto de entrada: renderer, pós-processamento, loop principal, carregamento de regiões
 // (streaming), HUD/UI e o "contexto" de jogo exposto aos scripts de cada região.
 import * as THREE from 'three';
+import './core/Motor.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
@@ -16,7 +17,9 @@ import { World } from './world/World.js';
 import { Player } from './player/Player.js';
 import { Dialogue } from './dialogue/Dialogue.js';
 import { AudioEngine } from './audio/AudioEngine.js';
-import { humanTime } from './characters/Humanoid.js';
+import { humanTime, Povo } from './characters/Humanoid.js';
+import { Rebanho } from './characters/Animals.js';
+import { olho } from './core/Fila.js';
 import { models } from './world/Models.js';
 import { cast, AMOUNT } from './characters/People.js';
 import { emitter, lightBeam } from './vfx/Particles.js';
@@ -122,7 +125,7 @@ function applyQuality() {
   const q = QUALITY[quality];
   renderer.shadowMap.enabled = true;
   env.sun.shadow.mapSize.set(q.shadow, q.shadow);
-  world.grassScale = q.grass; world.detail = q.detail; world.lights = q.lights; world.farPeople = quality === 'baixa' ? 0.45 : 0.36; /* de perto entram os modelos do Blender */ cast.max = AMOUNT[quality]; anisotropy.value = Math.min(q.aniso, renderer.capabilities.getMaxAnisotropy()); refreshTextures(); refrescaLajes();
+  world.grassScale = q.grass; world.detail = q.detail; world.lights = q.lights; povo.nivel(quality === 'baixa' ? 'leve' : 'normal'); cast.max = AMOUNT[quality]; anisotropy.value = Math.min(q.aniso, renderer.capabilities.getMaxAnisotropy()); refreshTextures(); refrescaLajes();
   grade.uniforms.uGrain.value = q.grain; bloom.enabled = q.bloom > 0;
   for (const t of [composer.renderTarget1, composer.renderTarget2]) if (t.samples !== amostras()) { t.samples = amostras(); t.dispose(); }
   if (q.ao && !ao) {
@@ -159,6 +162,9 @@ const env = new Environment(scene, renderer);
 const world = new World(scene);
 world.camera = camera;
 const player = new Player(scene, camera, input);
+// Gente e animais: escolhidos e enviados logo antes de desenhar, quando a câmera e as posições do quadro já estão prontas
+const povo = new Povo(scene), rebanho = new Rebanho(scene);
+scene.onBeforeRender = (r, s, cam) => { olho.abre(cam); povo.monta(world); rebanho.monta(world); for (const c of world.canteiros) c.monta(world.focus, world.detail); };
 const audio = new AudioEngine();
 const dialogue = new Dialogue(state, input, audio);
 amostra.on = store.get('testemunha-amostra') !== '0' && new URLSearchParams(location.search).get('amostra') !== '0'; document.getElementById('amostra-label').textContent = amostra.on ? 'Ligada' : 'Desligada';
@@ -166,9 +172,6 @@ applyQuality();
 
 // Chuva (tempestade no lago)
 const rain = new Rain(scene, QUALITY[quality].rain);
-const lightningLight = new THREE.DirectionalLight(0xd8e4ff, 0);
-lightningLight.position.set(30, 100, -20);
-scene.add(lightningLight);
 
 // ------------------------------------------------------------------ UI
 const $ = s => document.querySelector(s);
@@ -254,10 +257,10 @@ const ctx = {
   beam: (color, opts) => { const b = lightBeam(color, opts); world.add(b); world.onUpdate(dt => b.update(dt)); return b; },
   rain: amount => { rain.amount = amount; },
   lightning: () => {
-    lightningLight.intensity = 6;
-    setTimeout(() => { lightningLight.intensity = 0; }, 90);
-    setTimeout(() => { lightningLight.intensity = 4; }, 180);
-    setTimeout(() => { lightningLight.intensity = 0; audio.rumble(2.5); }, 260);
+    env.raio = 1;
+    setTimeout(() => { env.raio = 0; }, 90);
+    setTimeout(() => { env.raio = 0.65; }, 180);
+    setTimeout(() => { env.raio = 0; audio.rumble(2.5); }, 260);
   },
   ending: async () => {
     if (!await registro()) return;

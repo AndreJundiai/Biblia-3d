@@ -4,8 +4,8 @@ import * as THREE from 'three';
 import { Sky } from 'three/addons/objects/Sky.js';
 import { clamp, lerp, smoothstep } from '../core/Noise.js';
 
-const NIGHT = new THREE.Color(0x0d1220), DUSK = new THREE.Color(0xd98a55), STORM = new THREE.Color(0x3a3a40), HAZE = new THREE.Color(0xc3cbd0), BOUNCE = new THREE.Color(0x6b5a3f), BOUNCE2 = new THREE.Color(0xa88d66), MOON = new THREE.Vector3(-40, 80, 30);
-const LATITUDE = 31.8 * Math.PI / 180;
+const NIGHT = new THREE.Color(0x0d1220), DUSK = new THREE.Color(0xd98a55), STORM = new THREE.Color(0x3a3a40), HAZE = new THREE.Color(0xc3cbd0), BOUNCE = new THREE.Color(0x6b5a3f), BOUNCE2 = new THREE.Color(0xa88d66), MOON = new THREE.Vector3(-40, 80, 30).normalize(), LUAR = new THREE.Color(0x9fb4e0), CLARAO = new THREE.Color(0xd8e4ff);
+const LATITUDE = 31.8 * Math.PI / 180, VIRADA = 0.16;      // fração do dia em que a lâmpada passa de sol a lua
 
 export class Environment {
   constructor(scene, renderer) {
@@ -16,7 +16,7 @@ export class Environment {
     this.fixedTime = false;
     this.overcast = 0;         // 0..1 (escurecimento, tempestade)
     this.darkness = 0;         // trevas ao meio-dia (Mt 27:45)
-    this.sunDir = new THREE.Vector3(); this._haze = new THREE.Color(); this.look = 0;
+    this.sunDir = new THREE.Vector3(); this.sunColor = new THREE.Color(); this._haze = new THREE.Color(); this.look = 0;
 
     this.sky = new Sky();
     this.sky.scale.setScalar(4500);
@@ -62,8 +62,7 @@ export class Environment {
     this.sun.shadow.normalBias = 0.04;
     scene.add(this.sun, this.sun.target);
 
-    this.moon = new THREE.DirectionalLight(0x9fb4e0, 0);
-    scene.add(this.moon, this.moon.target);
+    this.raio = 0;             // clarão de relâmpago, 0..1
 
     scene.fog = new THREE.FogExp2(0xc9b99a, 0.004);
     this.baseFog = 0.004;
@@ -192,26 +191,25 @@ export class Environment {
     this.renderer.toneMappingExposure = this.exposure * lerp(0.42, lerp(0.55, 0.6, L), day) * (1 - dark * 0.75) + (this.vision ? 0.4 : 0);
 
     // Sol segue o jogador para manter a resolução de sombra
-    this.sun.position.copy(focus).addScaledVector(this.sunDir, 120);
+    // Uma lâmpada só faz o sol e, depois do crepúsculo, a lua. São duas luzes a menos em cada pixel, e a sombra nunca liga nem desliga:
+    // isso obrigaria a refazer todos os shaders no meio do jogo. Na virada as duas estão fracas, e a luz do céu cobre a diferença.
+    const night = 1 - day, sol = lerp(2.6, 3.5, L) * day * (1 - dark * 0.85), lua = night * 2.6, dia = day > VIRADA, forca = dia ? sol * smoothstep(VIRADA, 0.5, day) : lua * smoothstep(VIRADA, 0.04, day);
+    this.sun.position.copy(focus).addScaledVector(dia ? this.sunDir : MOON, 120);
     this.sun.target.position.copy(focus);
-    this.sun.intensity = lerp(2.6, 3.5, L) * day * (1 - dark * 0.85);
-    this.sun.color.setRGB(1, lerp(0.55, 0.95, day - dusk * 0.5), lerp(0.3, 0.85, day - dusk * 0.6));
-    this.sun.castShadow = day > 0.05;
+    this.sun.intensity = forca; this.sun.shadow.intensity = dia ? 1 : 0.55;
+    this.sunColor.setRGB(1, lerp(0.55, 0.95, day - dusk * 0.5), lerp(0.3, 0.85, day - dusk * 0.6)); this.sun.color.copy(dia ? this.sunColor : LUAR);
 
-    const night = 1 - day;
-    this.moon.position.copy(focus).add(MOON);
-    this.moon.target.position.copy(focus);
-    this.moon.intensity = night * 2.6;
     this.hemi.groundColor.copy(BOUNCE).lerp(BOUNCE2, L * day);
-    this.hemi.intensity = lerp(0.95, lerp(0.75, 1.3, L), day) * (1 - dark * 0.6);
+    this.hemi.intensity = lerp(0.95, lerp(0.75, 1.3, L), day) * (1 - dark * 0.6) + Math.max(0, sol + lua - forca) * 0.32;
     this.hemi.color.setRGB(lerp(0.35, 0.8, day), lerp(0.42, 0.88, day), lerp(0.7, 1.0, day));
+    if (this.raio) { this.hemi.color.lerp(CLARAO, this.raio); this.hemi.intensity += this.raio * 4; }
 
     this.stars.visible = !this.vision ? night > 0.2 : !!this.vision.stars;
     this.stars.material.opacity = this.vision ? 1 : night;
     this.stars.position.copy(focus);
     const cu = this.clouds.material.uniforms;
     cu.uTime.value += dt;
-    cu.uSun.value.copy(this.sun.color);
+    cu.uSun.value.copy(this.sunColor);
     cu.uDay.value = day * (1 - dark * 0.7);
     cu.uSunDir.value.copy(this.sunDir);
     cu.uCover.value += ((this.baseCover ?? 0.42) + this.overcast * 0.5 - cu.uCover.value) * Math.min(1, dt * 0.5);
@@ -227,7 +225,7 @@ export class Environment {
       this.sun.intensity = this.vision.sun ?? 2;
       this.sun.color.set(this.vision.sunColor ?? 0xffffff);
       this.hemi.intensity = this.vision.hemi ?? 0.8;
-      this.sun.castShadow = true;
+      this.sun.shadow.intensity = 1;
       return;
     }
     const c = this.scene.fog.color.copy(NIGHT).lerp(this._haze.copy(this.fogTint).lerp(HAZE, L * 0.6), day).lerp(DUSK, dusk * 0.5);

@@ -361,7 +361,7 @@ export class Cast {
     a.root.removeFromParent(); const i = this.busy.indexOf(a); if (i >= 0) this.busy.splice(i, 1);
     this.free.push(a); if (this.free.length > 14) this.free.shift().dispose();
   }
-  reset() { for (const a of [...this.busy]) this.give(a); for (const c of this.crowds ?? []) c.actors?.fill(null); for (const f of figures) f.userData.human.actor = null; figures.clear(); }
+  reset() { for (const a of [...this.busy]) this.give(a); for (const c of this.crowds ?? []) c.actors?.fill(null); for (const f of figures) { const h = f.userData.human; if (h.solo) continue; h.actor = null; figures.delete(f); } }   // o jogador (solo) fica
 
   // A cada quarto de segundo escolhe quem merece modelo completo: o mais próximo da câmera primeiro
   update(dt, world, camera, player) {
@@ -381,23 +381,23 @@ export class Cast {
     for (const c of world.crowds) {
       c.actors ||= new Array(c.count).fill(null);
       if (c.asleep) { for (let i = 0; i < c.count; i++) if (c.actors[i]) { this.give(c.actors[i]); c.actors[i] = null; } continue; }
-      for (let i = 0; i < c.count; i++) { const d = Math.hypot(c.px[i] - cx, c.pz[i] - cz) - (c.actors[i] ? 3 : 0); if (d < R && c.state[i] < 9) list.push([d, c, i]); else if (c.actors[i]) { this.give(c.actors[i]); c.actors[i] = null; } }
+      for (let i = 0; i < c.count; i++) { const d = Math.hypot(c.px[i] - cx, c.pz[i] - cz) - (c.actors[i] ? 3 : 0); if (d < R && c.state[i] < 9) list.push([d, c, i]); else if (c.actors[i]) { this.give(c.actors[i]); c.actors[i] = null; c.on[i] = 1; } }
     }
     list.sort((a, b) => a[0] - b[0]); this.shown = Math.min(list.length, this.max);
-    for (let k = this.max; k < list.length; k++) { const [, o, i] = list[k]; if (i < 0) this.release(o); else if (o.actors[i]) { this.give(o.actors[i]); o.actors[i] = null; } }
+    for (let k = this.max; k < list.length; k++) { const [, o, i] = list[k]; if (i < 0) this.release(o); else if (o.actors[i]) { this.give(o.actors[i]); o.actors[i] = null; o.on[i] = 1; } }
     let made = 0;
     for (let k = 0; k < list.length && k < this.max; k++) {
       const [d, o, i] = list[k]; let a = i < 0 ? o.userData.human.actor : o.actors[i];
       if (!a) {
         if (made++ > 3) continue;                                             // no máximo 4 por vez, para não engasgar
-        if (i < 0) { const h = o.userData.human; a = h.actor = this.take(modelFor(h.look, h.id), h.look); o.add(a.root); a.root.position.set(0, 0, 0); a.root.rotation.set(0, 0, 0); a.root.scale.setScalar(1); h.set.mesh.visible = false; }
-        else { a = o.actors[i] = this.take(modelFor(o.looks[i], i), o.looks[i]); a.root.rotation.set(0, 0, 0); world.add(a.root); }
+        if (i < 0) { const h = o.userData.human; a = h.actor = this.take(modelFor(h.look, h.id), h.look); o.add(a.root); a.root.position.set(0, 0, 0); a.root.rotation.set(0, 0, 0); a.root.scale.setScalar(1); h.vestida = true; }
+        else { a = o.actors[i] = this.take(modelFor(o.looks[i], i), o.looks[i]); a.root.rotation.set(0, 0, 0); world.add(a.root); o.on[i] = 0; }
         a.v = 0;
       }
       a.dist = d; a.setLod(d < (this.max > 12 ? 13 : 7) ? 0 : 1);
     }
   }
-  release(f) { const h = f.userData.human; if (h.actor) { this.give(h.actor); h.actor = null; } h.set.mesh.visible = true; }
+  release(f) { const h = f.userData.human; if (h.actor) { this.give(h.actor); h.actor = null; } h.vestida = false; }
 
   // Figuras avulsas (personagens com nome, cavaleiros, condutores)
   fig(dt, world, camera, player) {

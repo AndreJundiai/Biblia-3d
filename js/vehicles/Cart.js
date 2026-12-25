@@ -4,6 +4,7 @@ import { CartBody } from './physics.js';
 import { models } from '../world/Models.js';
 import { modelMaterial } from '../world/Materials.js';
 import { Animal } from '../characters/Animals.js';
+import { arvore, casco, pecaSolta } from './Casco.js';
 import { POSE } from '../characters/Humanoid.js';
 
 const KG = { cavalo: 420, jumento: 180, boi: 550 };
@@ -21,15 +22,14 @@ export class Cart {
     this.body = new CartBody(this.d, { animalMass: KG[this.d.especie], load });
     this.ground = (a, b) => world.heightAt(a, b);
     this.group = new THREE.Group(); this.group.name = 'carro-' + kind; world.add(this.group);
-    this.root = models.vehicles[kind].clone(true); this.group.add(this.root);
-    this.nodes = {}; this.lods = [[], []]; this.wheels = []; this.parts = []; this.debris = [];
+    this.root = arvore(kind); this.group.add(this.root);
+    this.nodes = {}; this.wheels = []; this.parts = []; this.debris = [];
     glow ||= Object.assign(modelMaterial('Chama').clone(), {}); glow.userData.shared = true;
-    this.root.traverse(o => {
-      const n = o.name; if (n) this.nodes[n] = o;
-      if (o.isMesh) { const m = o.material.name; o.material = m === 'Chama' ? glow : modelMaterial(m, m === 'Tinta' ? PAINT[paint] : ''); let q = o; while (q && !/_LOD1$/.test(q.name) && q !== this.root) q = q.parent; const far = q && q !== this.root; this.lods[far ? 1 : 0].push(o); if (n.startsWith('COL_')) o.visible = false; }
-    });
-    for (const w of this.d.rodas) this.wheels.push([this.nodes[w[0]], this.nodes[w[0] + '_LOD1'], w]);
-    for (let i = 1; this.nodes['Part_' + i]; i++) this.parts.push([this.nodes['Part_' + i], this.nodes[`Part_${i}_LOD1`]]);
+    this.root.traverse(o => { if (o.name) this.nodes[o.name] = o; });
+    this.mats = m => m === 'Chama' ? glow : modelMaterial(m, m === 'Tinta' ? PAINT[paint] : '');
+    const h = casco(kind, this.nodes, this.group, this.mats, PAINT[paint]); this.esq = h.esq; this.lods = [h.perto, h.longe];
+    for (const w of this.d.rodas) this.wheels.push([this.nodes[w[0]], w]);
+    for (let i = 1; this.nodes['Part_' + i]; i++) this.parts.push(this.nodes['Part_' + i]);
     this.axle = this.nodes.Axle_Front ?? null; this.base = new THREE.Object3D(); // referência do chão, sem o balanço da caixa
     this.animals = this.d.hitch.map(() => { const a = new Animal(world, this.d.especie, x, z, { coat: this.d.especie === 'cavalo' ? [0x6a3d20, 0x3a2418, 0xb9a890, 0x8a5a30][Math.floor(Math.random() * 4)] : undefined, cloth: 0x5a3420 }); a.hitched = this; return a; });
     this.driver = null; this.passengers = []; this.doorT = 0; this.doorOpen = 0; this.lod = -1; this.reinPos = [new THREE.Vector3(), new THREE.Vector3()];
@@ -43,7 +43,7 @@ export class Cart {
   get broken() { return this.body.damage >= 1; }
 
   place(x, z, heading = this.body.heading) { this.body.place(x, z, heading, this.ground); this.show(0); this.snap = true; }
-  setLod(k) { if (k === this.lod) return; this.lod = k; this.lods.forEach((l, i) => l.forEach(m => { if (!m.name.startsWith('COL_')) m.visible = i === k; })); this.reins.visible = k === 0; }
+  setLod(k) { if (k === this.lod) return; this.lod = k; this.lods.forEach((l, i) => l.forEach(m => { m.visible = i === k; })); this.reins.visible = k === 0; }
   setVisible(on) { this.group.visible = on; for (const a of this.animals) a.group.visible = on; if (this.driver) this.driver.visible = on; for (const p of this.passengers) p.visible = on; }
   dispose() { const r = this.world.root; r.remove(this.group, this.reins); for (const a of this.animals) r.remove(a.group); if (this.driver?.userData?.human) r.remove(this.driver); for (const p of this.passengers) r.remove(p); for (const q of this.debris) r.remove(q.o); }
 
@@ -74,14 +74,15 @@ export class Cart {
   show(dt, near = true) {
     const b = this.body, g = this.group, dmg = b.damage, sp = Math.abs(b.v);
     g.position.set(b.x, b.y, b.z);
-    const lean = this.lost ? (this.lost[2][1] > 0 ? 1 : -1) * -0.16 : 0;
+    const lean = this.lost ? (this.lost[1][1] > 0 ? 1 : -1) * -0.16 : 0;
     // o quadro (rodas) segue o chão; a caixa balança por cima dele
     g.rotation.set(-b.gp, b.heading, b.gr + lean, 'YXZ');
     const bx = -(b.pitch - b.gp), bz = b.roll - b.gr;
     for (const [n, o] of this.sway ||= Object.entries(this.nodes).filter(([n, o]) => /^(Body|Part_|Door_|DriverSeat|PassengerSeat|Lantern)/.test(n) && o.parent === this.nodes.VehicleRoot).map(([n, o]) => [n, o, o.position.clone()])) { if (o.userData.gone) continue; const p0 = this.sway.p0 ||= new Map(); if (!p0.has(o)) p0.set(o, o.position.clone()); o.position.copy(p0.get(o)).applyEuler(_e.set(bx, 0, bz)); o.position.y += b.heave; o.rotation.set(bx, /^Door/.test(n) ? (n.includes('_L') ? 1 : -1) * this.doorOpen * 1.25 : 0, bz); }
-    this.wheels.forEach(([w, far, d], i) => {
+    this.esq.mudou = true;
+    this.wheels.forEach(([w], i) => {
       const q = b.wheels[i], wob = (i % 2 ? 0.05 : 0.11) * dmg * Math.sin(q.spin) * (dmg > 0.3 ? 1 : 0);
-      for (const o of [w, far]) if (o && !o.userData.gone) { o.rotation.set(q.spin % (Math.PI * 2), 0, 0); if (wob) o.rotation.z = wob; }
+      if (!w.userData.gone) { w.rotation.set(q.spin % (Math.PI * 2), 0, 0); if (wob) w.rotation.z = wob; }
     });
     if (this.axle) this.axle.rotation.y = b.steer;
     g.updateMatrixWorld(true);
@@ -134,14 +135,14 @@ export class Cart {
   // ---- Dano: peças caem aos 35, 60 e 85%; aos 100% uma roda se solta
   wear() {
     const dmg = this.body.damage, want = Math.min(this.parts.length, Math.floor((dmg - 0.10) / 0.25));
-    for (let i = 0; i < want; i++) { const [a, b] = this.parts[i]; if (!a.userData.gone) this.drop(a, b); }
-    if (dmg >= 1 && !this.lost) { this.lost = this.wheels[0]; this.drop(this.lost[0], this.lost[1], true); this.onBreak?.(); }
+    for (let i = 0; i < want; i++) if (!this.parts[i].userData.gone) this.drop(this.parts[i]);
+    if (dmg >= 1 && !this.lost) { this.lost = this.wheels[0]; this.drop(this.lost[0], true); this.onBreak?.(); }
   }
-  drop(a, b, roll = false) {
-    a.updateMatrixWorld(true); const o = new THREE.Group(), copy = a.clone(true); a.matrixWorld.decompose(o.position, o.quaternion, o.scale); copy.position.set(0, 0, 0); copy.rotation.set(0, 0, 0);
-    copy.traverse(m => { if (m.isMesh) m.visible = true; }); const box = new THREE.Box3().setFromObject(copy), c = box.getCenter(new THREE.Vector3()); copy.position.sub(c); o.position.add(c.clone().applyQuaternion(o.quaternion)); o.add(copy); this.world.add(o);
+  drop(a, roll = false) {
+    a.updateMatrixWorld(true); const o = new THREE.Group(), copy = pecaSolta(this.kind, a.name, this.mats); a.matrixWorld.decompose(o.position, o.quaternion, o.scale); copy.position.set(0, 0, 0); copy.rotation.set(0, 0, 0);
+    const box = new THREE.Box3().setFromObject(copy), c = box.getCenter(new THREE.Vector3()); copy.position.sub(c); o.position.add(c.clone().applyQuaternion(o.quaternion)); o.add(copy); this.world.add(o);
     const s = this.body, q = Math.sign(c.x) || 1, h = s.heading; this.debris.push({ o, t: 14, r: roll ? 0.45 : Math.max(0.08, (box.max.y - box.min.y) * 0.3), v: new THREE.Vector3(Math.cos(h) * q * 1.6 + Math.sin(h) * s.v * 0.6, 2.2, -Math.sin(h) * q * 1.6 + Math.cos(h) * s.v * 0.6), w: new THREE.Vector3((Math.random() - 0.5) * 5, (Math.random() - 0.5) * 3, q * -3) });
-    for (const m of [a, b]) if (m) { m.userData.gone = true; m.userData.pos = m.position.clone(); m.position.y = -900; m.scale.setScalar(0.001); }
+    a.userData.gone = true; a.userData.pos = a.position.clone(); a.position.y = -900; a.scale.setScalar(0.001); this.esq.mudou = true;
   }
   fall(dt) {
     if (!this.debris.length) return;
@@ -154,7 +155,7 @@ export class Cart {
   }
   repair() {
     this.body.damage = 0; this.lost = null;
-    for (const [a, b] of [...this.parts, ...this.wheels]) for (const m of [a, b]) if (m?.userData.gone) { m.userData.gone = false; m.position.copy(m.userData.pos); m.scale.setScalar(1); }
+    for (const m of [...this.parts, ...this.wheels.map(w => w[0])]) if (m.userData.gone) { m.userData.gone = false; m.position.copy(m.userData.pos); m.scale.setScalar(1); }
     this.dirty = true;
   }
 }

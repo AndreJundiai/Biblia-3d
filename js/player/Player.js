@@ -289,7 +289,7 @@ export class Player {
   dress() {
     if (this.actor || !cast.ready) return;
     this.actor = cast.make('jovem', { robe: 0xc9b48a, hood: 0x48587a, hand: HAND.STAFF, tone: 1 });
-    this.actor.fresh = true; this.model.add(this.actor.root); this.anim.set.mesh.visible = false;
+    this.actor.fresh = true; this.model.add(this.actor.root); this.anim.vestida = true;
   }
   pose3d(dt) {
     const a = this.actor, m = this.model, s = this.st ||= { size: 1 };

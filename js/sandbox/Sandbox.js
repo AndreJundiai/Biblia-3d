@@ -57,12 +57,12 @@ export class Sandbox {
     const strike = c => i => this.damage(c.kind[i] === 1 ? TUNE.guardDamage : TUNE.banditDamage, c.px[i], c.pz[i], c.kind[i]);
     for (const id in TOWNS) {
       const t = TOWNS[id], R = t.R * 1.35;
-      const c = new Crowd(w, { count: Math.round(t.people * (w.grassScale > 0.6 ? 1 : 0.6)), guards: t.guards, area: { x: t.plaza[0], z: t.plaza[1], w: R, d: R }, seed: id.length * 13 + t.people, sleepR: 95, speed: 1.25, detail: w.farPeople ?? 0.45 });
+      const c = new Crowd(w, { count: Math.round(t.people * (w.grassScale > 0.6 ? 1 : 0.6)), guards: t.guards, area: { x: t.plaza[0], z: t.plaza[1], w: R, d: R }, seed: id.length * 13 + t.people, sleepR: 95, speed: 1.25 });
       c.town = id; c.onStrike = strike(c); this.crowds.push(c);
     }
-    this.bandits = new Crowd(w, { count: 6, bandits: 6, area: { x: 172, z: 326, w: 56, d: 40 }, seed: 66, sleepR: 80, speed: 1.1, detail: 0.6 });
+    this.bandits = new Crowd(w, { count: 6, bandits: 6, area: { x: 172, z: 326, w: 56, d: 40 }, seed: 66, sleepR: 80, speed: 1.1 });
     this.bandits.onStrike = strike(this.bandits); this.bandits.town = null; this.crowds.push(this.bandits);
-    this.squad = new Crowd(w, { count: 8, guards: 8, area: { x: 0, z: 0, w: 1, d: 1 }, seed: 5, sleepR: 1e9, detail: 0.6 });
+    this.squad = new Crowd(w, { count: 8, guards: 8, area: { x: 0, z: 0, w: 1, d: 1 }, seed: 5, sleepR: 1e9 });
     this.squad.onStrike = strike(this.squad); this.squad.alive = false; this.squad.state.fill(STATE.GONE); this.crowds.push(this.squad);
   }
   // Navegação e rotina de cada vila (depois de todos os colisores no lugar)

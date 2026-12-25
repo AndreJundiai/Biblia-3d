@@ -40,6 +40,7 @@ export class World {
     this.water = null;
     this.bounds = 190;
     this.crowds = [];
+    this.canteiros = [];                        // árvores, capim e vasos (core/Fila.js)
     this.movers = [];   // círculos que andam (carros, animais atrelados): {x, z, r, owner, v, h}
     this._grassHook = false;
   }

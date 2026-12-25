@@ -3,6 +3,7 @@
 // instância escolhe cores, rosto, véu/turbante/elmo, armadura, cajado, lança e pose.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { Fila, olho, naCena } from '../core/Fila.js';
 
 export const POSE = { NORMAL: 0, KNEEL: 1, RIDE: 2, STRIKE: 3, TALK: 4, PRAISE: 6, SIT: 10, DRIVE: 11, DRIVE_STAND: 12, READ: 13, WORK: 14, SIT_GROUND: 15, ROW: 16, POINT: 17, WAVE: 18, LOOK: 19, LIE: 20, STARTLE: 21 };
 // A figura instanciada só conhece as posturas até 6: as outras viram a mais parecida
@@ -298,95 +299,67 @@ function material() {
   return matCache = m;
 }
 
+// ---------------------------------------------------------------- Aparência
+// 17 números por pessoa: túnica, pele, manto (cores), objetos (véu, saia longa, mão, brilho) e rosto (qual, manto, dois sorteios)
+export const CARA = 17;
 const _c = new THREE.Color();
-export class HumanoidSet {
-  constructor(count, detail = 1) {
-    const src = geoCache[detail] ||= buildGeometry(detail);
-    const g = new THREE.BufferGeometry();
-    g.index = src.index;
-    for (const k in src.attributes) g.setAttribute(k, src.attributes[k]);
-    g.userData.keep = Object.keys(src.attributes); // buffers compartilhados: não descartar
-    const add = (n, s) => { const a = new THREE.InstancedBufferAttribute(new Float32Array(count * s), s); g.setAttribute(n, a); return a; };
-    this.robe = add('aRobe', 3); this.skin = add('aSkin', 3); this.hood = add('aHood', 3);
-    this.gear = add('aGear', 4); this.look = add('aLook', 4); this.anim = add('aAnim', 4);
-    this.anim.setUsage(THREE.DynamicDrawUsage);
-    this.mesh = new THREE.InstancedMesh(g, material(), count);
-    this.mesh.customDepthMaterial = depthCache;
-    this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-    this.mesh.castShadow = this.mesh.receiveShadow = true;
-    this.count = count;
-  }
-  setLook(i, { robe = 0xd8ccb0, skin = 0x9e6b47, hood = null, face = 'man', cover, long = 0, hand = 0, glow = 0, mantle = 0, armor = false } = {}) {
-    const col = (a, c) => { _c.set(c); a.setXYZ(i, _c.r, _c.g, _c.b); a.needsUpdate = true; };
-    col(this.robe, robe); col(this.skin, skin); col(this.hood, hood ?? robe);
-    if (cover === undefined) cover = armor ? COVER.HELMET : hood === null ? COVER.NONE : face === 'woman' ? COVER.VEIL : COVER.TURBAN;
-    this.gear.setXYZW(i, cover, long ? 1 : 0, armor ? HAND.SPEAR : hand, glow); this.gear.needsUpdate = true;
-    this.look.setXYZW(i, Math.max(0, FACES.indexOf(face)), mantle ? 1 : 0, Math.random(), Math.random()); this.look.needsUpdate = true;
-  }
-  setAnim(i, phase, amp, pose = 0, k = 0) { this.anim.setXYZW(i, phase, amp, NEAR_POSE[pose] ?? pose, k); }
-  flush() { this.anim.needsUpdate = true; this.mesh.instanceMatrix.needsUpdate = true; }
+export function aparencia({ robe = 0xd8ccb0, skin = 0x9e6b47, hood = null, face = 'man', cover, long = 0, hand = 0, glow = 0, mantle = 0, armor = false } = {}, out = new Float32Array(CARA), i = 0) {
+  const o = i * CARA, cor = (c, q) => { _c.set(c); out[o + q] = _c.r; out[o + q + 1] = _c.g; out[o + q + 2] = _c.b; };
+  cor(robe, 0); cor(skin, 3); cor(hood ?? robe, 6);
+  if (cover === undefined) cover = armor ? COVER.HELMET : hood === null ? COVER.NONE : face === 'woman' ? COVER.VEIL : COVER.TURBAN;
+  out[o + 9] = cover; out[o + 10] = long ? 1 : 0; out[o + 11] = armor ? HAND.SPEAR : hand; out[o + 12] = glow;
+  out[o + 13] = Math.max(0, FACES.indexOf(face)); out[o + 14] = mantle ? 1 : 0; out[o + 15] = Math.random(); out[o + 16] = Math.random();
+  return out;
 }
 
-// Multidão: guarda todos, mas só manda desenhar quem aparece, cada um na malha certa para a distância.
-// Fila 0 perto · 1 meia distância · 2 longe · 3 longe demais para a sombra
-const MALHA = [null, 0.3, 0.16, 0.16], GRANDES = { robe: 3, skin: 3, hood: 3, gear: 4, look: 4, anim: 4 }, _f = new THREE.Sphere(), _z = new THREE.Vector3();
-export class CrowdSet {
-  constructor(count, detail) {
-    this.count = count; this.mesh = new THREE.Group(); this.on = new Uint8Array(count); this.mat = new Float32Array(count * 16);
-    for (const k in GRANDES) this['_' + k] = new Float32Array(count * GRANDES[k]);
-    this.filas = MALHA.map((q, i) => { const s = new HumanoidSet(count, q ?? detail); s.mesh.frustumCulled = false; s.mesh.castShadow = i < 3; s.mesh.count = 0; s.mesh.visible = false; this.mesh.add(s.mesh); return s; });
-    this.molde = new HumanoidSet(1, MALHA[2]);
+// ---------------------------------------------------------------- Povo
+// Todas as pessoas simples da cena (multidões e figuras avulsas) em cinco desenhos, um por distância. Quem está longe usa malha mais leve,
+// e quem não aparece nem é enviado. 0 figura avulsa de perto · 1 multidão de perto · 2 meia distância · 3 longe · 4 longe demais para a sombra
+const MALHAS = { leve: [0.6, 0.45, 0.3, 0.16, 0.16], normal: [1, 0.6, 0.3, 0.16, 0.16] };
+const CAMPOS = [['instanceMatrix', 16], ['aRobe', 3], ['aSkin', 3], ['aHood', 3], ['aGear', 4], ['aLook', 4], ['aAnim', 4]];
+export class Povo {
+  constructor(scene) { this.grupo = new THREE.Group(); this.grupo.name = 'povo'; scene.add(this.grupo); this.filas = []; this.nivel('normal'); }
+  nivel(n) {
+    if (this.tipo === n) return; this.tipo = n; for (const f of this.filas) { f.mesh.removeFromParent(); f.mesh.dispose(); }
+    this.filas = MALHAS[n].map((q, i) => { const f = new Fila(geoCache[q] ||= buildGeometry(q), CAMPOS, material(), { sombra: depthCache, faz: i < 4, max: i < 2 ? 16 : 64 }); this.grupo.add(f.mesh); return f; });
   }
-  setLook(i, o) { const m = this.molde; m.setLook(0, o); for (const k of ['robe', 'skin', 'hood', 'gear', 'look']) this['_' + k].set(m[k].array, i * GRANDES[k]); }
-  setAnim(i, phase, amp, pose = 0, k = 0) { const a = this._anim, j = i * 4; a[j] = phase; a[j + 1] = amp; a[j + 2] = NEAR_POSE[pose] ?? pose; a[j + 3] = k; }
-  setMatrixAt(i, m) { m.toArray(this.mat, i * 16); this.on[i] = 1; }
-  hide(i) { this.on[i] = 0; }
-  // view: { frustum, pos } da câmera (World.view); sem ela, desenha todos de perto. k: alcance do nível de qualidade
-  flush(view, k = 1) {
-    const n = [0, 0, 0, 0], M = this.mat, a = 13 * k, b = 30 * k;
-    for (let i = 0; i < this.count; i++) {
-      if (!this.on[i]) continue; let f = 0; const j = i * 16;
-      if (view) {
-        _z.set(M[j + 12], M[j + 13] + 0.95, M[j + 14]); const d = _z.distanceTo(view.pos);
-        _f.center.copy(_z); _f.radius = d < 50 ? 4 : 1.3; if (!view.frustum.intersectsSphere(_f)) continue;      // folga: a sombra de quem está logo fora da tela
-        f = d < a ? 0 : d < b ? 1 : d < 60 ? 2 : 3;
-      }
-      const s = this.filas[f], q = n[f]++, mm = s.mesh.instanceMatrix.array; for (let c = 0; c < 16; c++) mm[q * 16 + c] = M[j + c];
-      for (const g in GRANDES) { const z = GRANDES[g], from = this['_' + g], to = s[g].array; for (let c = 0; c < z; c++) to[q * z + c] = from[i * z + c]; }
+  // Chamado logo antes de desenhar, com as posições do quadro já prontas
+  monta(world) {
+    const k = world.detail ?? 1; this.a = 13 * k; this.b = 30 * k; for (const f of this.filas) f.zera();
+    for (const c of world.crowds) if (!c.asleep) this.multidao(c);
+    for (const f of figures) this.avulsa(f);
+    for (const f of this.filas) f.fecha();
+  }
+  fila(d, perto) { return this.filas[d < this.a ? perto : d < this.b ? 2 : d < 60 ? 3 : 4]; }
+  multidao(c) {
+    const { px, py, pz, on, size, heading, fall, cara, anim } = c;
+    for (let i = 0; i < c.count; i++) {
+      if (!on[i]) continue; const x = px[i], z = pz[i], q = fall[i], y = py[i] + q * 0.18, d = olho.longe(x, y + 0.95, z, 1.3, 4); if (d < 0) continue;
+      const f = this.fila(d, 1), o = f.vaga(), D = f.dados, s = size[i], sh = Math.sin(heading[i]) * s, ch = Math.cos(heading[i]) * s, a = -q * 1.5, sa = q > 0.001 ? Math.sin(a) : 0, ca = q > 0.001 ? Math.cos(a) : 1;
+      // giro em Y e, para quem caiu, tombo em X
+      D[o] = ch; D[o + 1] = 0; D[o + 2] = -sh; D[o + 3] = 0; D[o + 4] = sh * sa; D[o + 5] = ca * s; D[o + 6] = ch * sa; D[o + 7] = 0; D[o + 8] = sh * ca; D[o + 9] = -sa * s; D[o + 10] = ch * ca; D[o + 11] = 0; D[o + 12] = x; D[o + 13] = y; D[o + 14] = z; D[o + 15] = 1;
+      let w = o + 16; for (let j = i * CARA, e = j + CARA; j < e; j++) D[w++] = cara[j]; for (let j = i * 4, e = j + 4; j < e; j++) D[w++] = anim[j];
     }
-    this.filas.forEach((s, f) => {
-      s.mesh.count = n[f]; s.mesh.visible = n[f] > 0; if (!n[f]) return;
-      for (const t of [s.mesh.instanceMatrix, s.robe, s.skin, s.hood, s.gear, s.look, s.anim]) { t.clearUpdateRanges(); t.addUpdateRange(0, n[f] * t.itemSize); t.needsUpdate = true; }
-    });
+  }
+  avulsa(g) {
+    const h = g.userData.human; if (h.vestida || !naCena(g)) return;
+    const M = g.matrixWorld.elements, d = olho.longe(M[12], M[13] + 0.95, M[14], 1.7, 4); if (d < 0) return;
+    const t = humanTime.value, dt = t - h.t0; if (dt > 0) { h.t0 = t; if (h.auto) passeia(h, M, dt); }
+    const f = this.fila(d, 0), o = f.vaga(), D = f.dados; for (let j = 0; j < 16; j++) D[o + j] = M[j]; let w = o + 16; const c = h.cara; for (let j = 0; j < CARA; j++) D[w++] = c[j];
+    D[w] = h.phase; D[w + 1] = h.amp; D[w + 2] = perto(h.pose); D[w + 3] = h.k;
   }
 }
+// Postura que a figura instanciada sabe fazer
+export const perto = p => NEAR_POSE[p] ?? p;
+// Se ninguém controlar a animação, a figura caminha sozinha quando o grupo se desloca
+function passeia(h, M, dt) {
+  const v = h.ux === undefined ? 0 : Math.min(7, Math.hypot(M[12] - h.ux, M[14] - h.uz) / dt); h.ux = M[12]; h.uz = M[14];
+  h.amp += (Math.min(1.15, v / 2.6) - h.amp) * Math.min(1, dt * 8); h.phase += dt * (3.2 + v * 1.5) * Math.min(1, v);
+}
 
-// Figura individual: um Group comum. Se ninguém controlar a animação, ela caminha sozinha
-// quando o grupo se desloca (útil para comitivas e personagens de cena).
+// Figura individual: um Group comum, sem malha própria. Quem a desenha é o Povo, ou o modelo completo que o elenco (People.js) puser dentro dela.
 export function makeFigure(opts = {}) {
-  const g = new THREE.Group(), set = new HumanoidSet(1, opts.detail ?? 1);
-  set.setLook(0, opts);
-  set.mesh.setMatrixAt(0, new THREE.Matrix4());
-  set.mesh.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.95, 0), 1.7);
-  g.add(set.mesh);
-  g.scale.setScalar(opts.scale ?? 1);
-  const st = g.userData.human = { set, auto: true, pose: 0, k: 0, phase: Math.random() * 6, amp: 0, look: opts, id: Math.round((opts.robe ?? 0) * 7 + (opts.skin ?? 0)) % 97, glow: opts.glow ?? 0 };
-  figures.add(g);
-  const last = new THREE.Vector3(NaN), now = new THREE.Vector3();
-  let t0 = 0;
-  set.mesh.onBeforeRender = () => {
-    const t = humanTime.value, dt = t - t0;
-    if (dt <= 0) return;
-    t0 = t;
-    if (st.auto) {
-      now.setFromMatrixPosition(g.matrixWorld);
-      const v = Number.isNaN(last.x) ? 0 : Math.min(7, Math.hypot(now.x - last.x, now.z - last.z) / dt);
-      last.copy(now);
-      st.amp += (Math.min(1.15, v / 2.6) - st.amp) * Math.min(1, dt * 8);
-      st.phase += dt * (3.2 + v * 1.5) * Math.min(1, v);
-    }
-    set.setAnim(0, st.phase, st.amp, st.pose, st.k);
-    set.anim.needsUpdate = true;
-  };
-  return g;
+  const g = new THREE.Group(); g.scale.setScalar(opts.scale ?? 1);
+  g.userData.human = { cara: aparencia(opts), auto: true, vestida: false, pose: 0, k: 0, phase: Math.random() * 6, amp: 0, t0: 0, look: opts, id: Math.round((opts.robe ?? 0) * 7 + (opts.skin ?? 0)) % 97, glow: opts.glow ?? 0 };
+  figures.add(g); return g;
 }
