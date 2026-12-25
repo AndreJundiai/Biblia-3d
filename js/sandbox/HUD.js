@@ -37,18 +37,25 @@ function ponto(g, cor, x, y, r) {
   const guarda = /^#ff[0-6]/.test(cor), carro = cor === '#7fe07a'; g.fillStyle = opcoes.cores ? guarda ? '#d55e00' : DALTO[cor] ?? cor : cor; g.beginPath();
   if (guarda) { g.moveTo(x, y - r * 1.5); g.lineTo(x + r * 1.4, y + r); g.lineTo(x - r * 1.4, y + r); g.closePath(); } else if (carro) g.rect(x - r, y - r, r * 2, r * 2); else g.arc(x, y, r, 0, 7); g.fill();
 }
+// Desenho pronto de cada símbolo: os traços são feitos uma vez e depois só copiados
+const prontos = new Map();
+function pronto(chave, w, desenha) {
+  let c = prontos.get(chave); if (c) return c;
+  c = document.createElement('canvas'); c.width = c.height = Math.ceil(w); const g = c.getContext('2d'); g.translate(c.width / 2, c.width / 2); desenha(g); prontos.set(chave, c); return c;
+}
+const VISTA = 124, VISTA_RAPIDA = 170, RITMO = 1 / 8;      // metros do centro à borda (a pé, a galope) e intervalo entre desenhos do minimapa
 export class HUD {
   constructor(sb) {
     this.sb = sb;
     this.root = document.getElementById('sandbox-hud');
     const q = s => this.root.querySelector(s);
-    this.cv = q('#minimap'); this.g = this.cv.getContext('2d');
+    this.mini = q('#minimap'); this.cv = q('#minimap canvas'); this.g = this.cv.getContext('2d'); this.seta = q('#minimap i');
     this.place = q('#place'); this.bar = q('#health i'); this.money = q('#money b'); this.wanted = q('#wanted'); this.timer = q('#job-timer'); this.tip = q('#tip');
     this.sub = document.getElementById('subtitle');
     this.root.classList.remove('hidden');
-    this.last = {}; this.acc = 0;
+    this.last = {}; this.acc = 1; this.sujo = true; this.visto = {}; this.mede = () => { this.larg = 0; }; addEventListener('resize', this.mede);
   }
-  destroy() { this.root.classList.add('hidden'); this.sub.classList.remove('show'); this.setTip(''); }
+  destroy() { removeEventListener('resize', this.mede); this.root.classList.add('hidden'); this.sub.classList.remove('show'); this.setTip(''); }
   set(el, key, v, fn) { if (this.last[key] !== v) { this.last[key] = v; fn(el, v); } }
   say(name, text, ms = 3600) { this.sub.innerHTML = ''; if (name) { const b = document.createElement('b'); b.textContent = name + ' '; this.sub.append(b); } this.sub.append(text); this.sub.classList.add('show'); clearTimeout(this.subT); this.subT = setTimeout(() => this.sub.classList.remove('show'), ms); }
   setTip(html) { this.set(this.tip, 'tip', html, (e, v) => { e.innerHTML = v; e.classList.toggle('hidden', !v); }); }
@@ -57,33 +64,30 @@ export class HUD {
     this.set(this.bar, 'hp', Math.ceil(s.health), (e, v) => { e.style.width = v + '%'; e.classList.toggle('low', v < 35); });
     this.set(this.money, 'money', s.save.money, (e, v) => { e.textContent = v; e.parentElement.classList.remove('pulse'); void e.offsetWidth; e.parentElement.classList.add('pulse'); });
     const st = s.stars, hidden = st > 0 && s.lostT > 1.5;
-    this.set(this.wanted, 'st', st + (hidden ? 'h' : ''), e => { e.classList.toggle('on', st > 0); e.classList.toggle('evading', hidden); [...e.querySelectorAll('svg')].forEach((x, i) => x.classList.toggle('lit', i < st)); });
+    this.set(this.wanted, 'st', st + (hidden ? 'h' : ''), e => { e.classList.toggle('on', st > 0); e.classList.toggle('evading', hidden); this.mini.classList.toggle('procurado', st > 0); [...e.querySelectorAll('svg')].forEach((x, i) => x.classList.toggle('lit', i < st)); });
     const j = s.job, tm = j?.time !== undefined ? Math.max(0, Math.ceil(j.time)) : null;
     this.set(this.timer, 'tm', tm, (e, v) => { e.classList.toggle('hidden', v === null); if (v !== null) { e.textContent = `${Math.floor(v / 60)}:${String(v % 60).padStart(2, '0')}`; e.classList.toggle('low', v < 15); } });
-    this.acc += dt;
-    if (this.acc > 1 / 20) { this.acc = 0; this.minimap(); }
+    // O disco é desenhado com o norte para cima, poucas vezes por segundo; em todo quadro só gira, e isso a placa faz sem redesenhar
+    const p = s.ctx.player; this.set(this.cv, 'giro', Math.round(p.yaw * 250) / 250, (e, v) => { e.style.transform = `rotate(${v}rad)`; }); this.set(this.seta, 'seta', Math.round((p.yaw + Math.PI - p.heading) * 60) / 60, (e, v) => { e.style.transform = `rotate(${v}rad)`; });
+    this.acc += dt; if (this.acc >= RITMO) { this.acc = 0; this.set(this.place, 'pl', s.placeName, (e, v) => { e.textContent = v; }); this.minimap(); }
   }
   minimap() {
-    const { g, cv, sb } = this, p = sb.ctx.player, W = cv.width, R = W / 2, yaw = p.yaw;
-    const span = (p.mount ?? p.cart)?.speed > 5 ? 0.62 : 0.85, k = 1200 / SIZE;          // px por metro
-    g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, W, W);
-    g.save(); g.beginPath(); g.arc(R, R, R - 3, 0, 7); g.clip();
-    g.fillStyle = '#54747a'; g.fillRect(0, 0, W, W);
-    g.translate(R, R); g.rotate(yaw); g.scale(span * W / 210, span * W / 210);
-    g.drawImage(mapArt(), (-HALF - p.pos.x), (-HALF - p.pos.z), 1200 / k, 1200 / k);
-    g.restore();
-    const S = span * W / 210, c = Math.cos(yaw), s = Math.sin(yaw);
-    const to = (x, z) => { const dx = (x - p.pos.x) * S, dz = (z - p.pos.z) * S; return [dx * c - dz * s, dx * s + dz * c]; };
-    const put = (x, z, fn, clampIt) => { let [u, v] = to(x, z); const d = Math.hypot(u, v), lim = R - 15; if (d > lim) { if (!clampIt) return; u *= lim / d; v *= lim / d; } fn(R + u, R + v); };
-    for (const b of sb.blips()) {
-      if (b.r) { g.save(); g.beginPath(); g.arc(R, R, R - 3, 0, 7); g.clip(); const [u, v] = to(b.x, b.z); g.fillStyle = 'rgba(255,220,120,.3)'; g.beginPath(); g.arc(R + u, R + v, b.r * S, 0, 7); g.fill(); g.restore(); continue; }
-      put(b.x, b.z, (x, y) => { if (b.dot) { g.strokeStyle = '#1a1006'; g.lineWidth = 1.5; ponto(g, b.dot, x, y, b.size || 4); g.stroke(); } else drawIcon(g, b.icon, x, y, W * 0.038); }, b.far);
+    const { g, cv, sb } = this, p = sb.ctx.player, u = this.visto;
+    if (!this.larg) { this.larg = this.mini.clientWidth || 116; const w = Math.round(this.larg * Math.min(2, Math.max(1.5, devicePixelRatio || 1))); if (cv.width !== w) cv.width = cv.height = w; u.x = NaN; }
+    const blips = sb.blips(), vista = (p.mount ?? p.cart)?.speed > 5 ? VISTA_RAPIDA : VISTA; let sinal = blips.length + (opcoes.cores ? 0.5 : 0); for (const b of blips) sinal = (sinal * 31 + Math.round(b.x * 2) * 7 + Math.round(b.z * 2) * 13) % 1e9;
+    if (sinal === u.sinal && vista === u.vista && Math.abs(p.pos.x - u.x) + Math.abs(p.pos.z - u.z) < 0.4 && Math.abs(p.yaw - u.yaw) < 0.12) return;   // nada mudou
+    u.sinal = sinal; u.vista = vista; u.x = p.pos.x; u.z = p.pos.z; u.yaw = p.yaw;
+    const W = cv.width, R = W / 2, S = R / vista, k = 1200 / SIZE, f = W / 210, c = Math.cos(p.yaw), s = Math.sin(p.yaw);          // S: pixels por metro · k: pixels do mapa por metro
+    g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = '#54747a'; g.fillRect(0, 0, W, W);
+    g.drawImage(mapArt(), (p.pos.x - vista + HALF) * k, (p.pos.z - vista + HALF) * k, vista * 2 * k, vista * 2 * k, 0, 0, W, W);
+    // os símbolos ficam de pé: giram ao contrário do disco
+    const cola = (im, x, y) => { g.setTransform(c, -s, s, c, x, y); g.drawImage(im, -im.width / 2, -im.height / 2); }, lim = R - 9 * f;
+    for (const b of blips) {
+      let x = (b.x - p.pos.x) * S, y = (b.z - p.pos.z) * S; if (b.r) { g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = 'rgba(255,220,120,.3)'; g.beginPath(); g.arc(R + x, R + y, b.r * S, 0, 7); g.fill(); continue; }
+      const d = Math.hypot(x, y); if (d > lim) { if (!b.far) continue; x *= lim / d; y *= lim / d; }
+      if (b.dot) { const r = (b.size || 4) * f * 0.62; cola(pronto(`${b.dot}|${b.size}|${f}|${opcoes.cores}`, r * 4 + 3, q => { q.strokeStyle = '#1a1006'; q.lineWidth = f; ponto(q, b.dot, 0, 0, r); q.stroke(); }), R + x, R + y); } else { const r = 8 * f; cola(pronto(b.icon + '|' + f, r * 3.2, q => drawIcon(q, b.icon, 0, 0, r)), R + x, R + y); }
     }
-    // Seta do jogador, norte e moldura
-    g.save(); g.translate(R, R); g.rotate(yaw + Math.PI - p.heading); g.fillStyle = '#fff'; g.strokeStyle = '#1a1006'; g.lineWidth = 2; g.beginPath(); g.moveTo(0, -11); g.lineTo(8, 9); g.lineTo(0, 4); g.lineTo(-8, 9); g.closePath(); g.fill(); g.stroke(); g.restore();
-    g.lineWidth = 5; g.strokeStyle = sb.stars ? '#b8402c' : '#3b2914'; g.beginPath(); g.arc(R, R, R - 3, 0, 7); g.stroke(); g.lineWidth = 1.5; g.strokeStyle = '#e8c77a'; g.beginPath(); g.arc(R, R, R - 6, 0, 7); g.stroke();
-    const nx = R + s * (R - 14), ny = R - c * (R - 14); g.fillStyle = '#3b2914'; g.beginPath(); g.arc(nx, ny, 9, 0, 7); g.fill(); g.fillStyle = '#ffe6a8'; g.font = 'bold 12px Georgia'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('N', nx, ny + 1);
-    this.set(this.place, 'pl', sb.placeName, (e, v) => { e.textContent = v; });
+    cola(pronto('N|' + f, 13 * f, q => { q.fillStyle = '#3b2914'; q.beginPath(); q.arc(0, 0, 5.5 * f, 0, 7); q.fill(); q.fillStyle = '#ffe6a8'; q.font = `bold ${7.5 * f}px Georgia`; q.textAlign = 'center'; q.textBaseline = 'middle'; q.fillText('N', 0, 0.5 * f); }), R, 7.5 * f);
   }
   bigMap(cv) {
     const S = 900; cv.width = S; cv.height = S; const g = cv.getContext('2d'), sb = this.sb, k = S / SIZE, X = x => (x + HALF) * k;

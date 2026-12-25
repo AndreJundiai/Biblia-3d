@@ -19,8 +19,8 @@ button {
 button:hover:not(:disabled) { background: rgba(110, 75, 25, 0.85); border-color: var(--gold); }
 button:disabled { opacity: .4; cursor: default; }
 
-#fade { position: fixed; inset: 0; background: #000; pointer-events: none; opacity: 0; transition: opacity .8s; z-index: 50; }
-#fade.visible { opacity: 1; }
+#fade { position: fixed; inset: 0; background: #000; pointer-events: none; opacity: 0; visibility: hidden; transition: opacity .8s, visibility .8s; z-index: 50; }
+#fade.visible { opacity: 1; visibility: visible; }
 #fade.white { background: #fff; }
 
 #chapter-card {
@@ -119,15 +119,18 @@ button:disabled { opacity: .4; cursor: default; }
 /* ---------------------------------------------------------------- Mundo aberto */
 #fade { display: flex; align-items: flex-end; justify-content: center; }
 #loading-tip { color: var(--gold); font-style: italic; padding-bottom: 12vh; }
-#hurt { position: fixed; inset: 0; pointer-events: none; z-index: 9; opacity: 0; box-shadow: inset 0 0 140px 40px rgba(170, 30, 10, .75); }
+#hurt { position: fixed; inset: 0; pointer-events: none; z-index: 9; opacity: 0; visibility: hidden; box-shadow: inset 0 0 140px 40px rgba(170, 30, 10, .75); }
 #hurt.on { animation: hurt .5s ease-out; }
-@keyframes hurt { 0% { opacity: 1 } 100% { opacity: 0 } }
+@keyframes hurt { 0% { opacity: 1; visibility: visible } 100% { opacity: 0; visibility: visible } }
 #hud-buttons svg { width: 22px; height: 22px; fill: none; stroke: var(--gold); stroke-width: 1.7; stroke-linejoin: round; stroke-linecap: round; display: block; }
 #hud-buttons { top: 78px; right: 18px; bottom: auto; }
 #prompt { white-space: nowrap; }
 kbd { font-family: inherit; color: var(--gold); border: 1px solid var(--gold-dim); border-radius: 3px; padding: 0 .4em; }
 #radar { position: absolute; left: 18px; bottom: 18px; width: 210px; text-shadow: 0 1px 5px #000; }
-#minimap { width: 210px; height: 210px; display: block; border-radius: 50%; filter: drop-shadow(0 3px 10px rgba(0,0,0,.6)); }
+#minimap { position: relative; width: 210px; height: 210px; border-radius: 50%; overflow: hidden; background: #54747a; box-shadow: 0 3px 10px rgba(0,0,0,.6); }
+#minimap canvas { display: block; width: 100%; height: 100%; will-change: transform; }
+#minimap::after { content: ''; position: absolute; inset: 0; border-radius: 50%; border: 2.5px solid #3b2914; box-shadow: inset 0 0 0 1px #e8c77a; } #minimap.procurado::after { border-color: #b8402c; }
+#minimap i { position: absolute; left: 50%; top: 50%; width: 14px; height: 18px; margin: -9px 0 0 -7px; background: #1a1006; clip-path: polygon(50% 0, 100% 100%, 50% 76%, 0 100%); will-change: transform; } #minimap i::after { content: ''; position: absolute; inset: 0; background: #fff; clip-path: polygon(50% 14%, 86% 90%, 50% 67%, 14% 90%); }
 #health { height: 9px; background: rgba(20,10,4,.8); border: 1px solid var(--border); border-radius: 5px; margin-top: 8px; overflow: hidden; }
 #health i { display: block; height: 100%; width: 100%; background: linear-gradient(#a8c96a, #6d8f35); transition: width .25s; }
 #health i.low { background: linear-gradient(#e0644a, #a03018); }
@@ -172,7 +175,7 @@ kbd { font-family: inherit; color: var(--gold); border: 1px solid var(--gold-dim
 #touch-cam { right: 94px; bottom: 216px; display: none; } .driving #touch-cam { display: block; }
 #touch-attack, #touch-mount, #touch-call { display: none; } .open-world #touch-attack, .open-world #touch-mount, .open-world #touch-call { display: block; }
 @media (pointer: coarse), (max-width: 760px) {
-  #radar { left: 12px; top: 12px; bottom: auto; width: 116px; } #minimap { width: 116px; height: 116px; } #place { float: none; text-align: left; margin-top: 2px; } #money { font-size: 1.05rem; }
+  #radar { left: 12px; top: 12px; bottom: auto; width: 116px; } #minimap { width: 116px; height: 116px; } #minimap i { width: 11px; height: 15px; margin: -7.5px 0 0 -5.5px; } #place { float: none; text-align: left; margin-top: 2px; } #money { font-size: 1.05rem; }
   .open-world #hud-top { left: 142px; max-width: calc(100vw - 160px); } .open-world #region-name { display: none; } #objective { font-size: .82rem; }
   #virtues { display: none; } #hud-buttons { top: auto; bottom: auto; top: 62px; right: 12px; } #hud-buttons button { padding: .45em; }
   #wanted { top: auto; bottom: 170px; left: 24px; transform: none; } #wanted svg { width: 22px; height: 22px; } #job-timer { top: 66px; font-size: 1.5rem; }

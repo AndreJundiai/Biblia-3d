@@ -19,19 +19,22 @@ O jogador disse: *"O jogo está lento. Melhora tudo."* Deixe o jogo **leve no ce
 
 ## O que já se sabe
 
-Nível Baixa, tela de 800 × 360. "Praça" é a praça de Jerusalém no mundo aberto; "campo" fica entre Sicar e Cesareia.
+Nível Baixa, tela de 800 × 360, toque ligado e um dedo arrastando a câmera. "Praça" é a praça de Jerusalém no mundo aberto; "campo" fica entre Sicar e Cesareia.
 
 | Problema | Medida |
 |---|---|
-| O minimapa é redesenhado inteiro 20 vezes por segundo, com 20 ou mais ícones vetoriais e sombra em CSS | cerca de 9 ms por quadro na linha principal e uns 50 MB de lixo por segundo; a página chega a 1,2 GB antes de o navegador limpar |
-| Muito trabalho por quadro | praça: 6,0 ms de JavaScript, 258 desenhos, 759 mil triângulos; campo: 4,2 ms, 201 e 514 mil |
+| O minimapa é redesenhado inteiro 20 vezes por segundo, com 20 ou mais ícones vetoriais e sombra em CSS | boa parte dos 2,6 ms por quadro que a linha principal gasta fora do JavaScript |
+| Muito trabalho por quadro | praça: 6,3 ms de JavaScript, 205 desenhos e 571 mil triângulos em média; campo: 5,4 ms, 171 e 468 mil |
 | 26 pessoas avulsas, cada uma com um desenho só seu e malha completa | 26 dos cerca de 145 desenhos da cena e 56 mil triângulos |
 | 1.700 objetos recalculam a posição em todo quadro, mesmo parados ou invisíveis | 0,6 a 0,9 ms, a maior fatia isolada do JavaScript |
-| Lixo de JavaScript | 282 KB por quadro na praça, 159 KB no campo |
+| Lixo de JavaScript | 292 KB por quadro na praça, 210 KB no campo |
 | Pixels caros: luz física completa, luz por imagem, 3 luzes direcionais (2 quase sempre apagadas), sombra com 17 leituras e chão com até 10 texturas | perto de 70% do tempo de desenho da cena |
 | Sombras desenhadas com os modelos completos | mais 27% quando são refeitas |
 | Sol e lua ligam e desligam a sombra no amanhecer e no anoitecer | todos os shaders são recompilados: engasgo |
-| Carregamento | 3,5 s até o título e 9,7 a 11,3 s até o mundo aberto; só o terreno e as cidades gastam 1,4 s de processador |
+| Carregamento | 3,5 a 5,1 s até o título e 7,6 a 11 s até o mundo aberto; só o terreno e as cidades gastam 1,4 s de processador |
+
+**Correção feita durante o trabalho.** A primeira versão deste diagnóstico dizia que o minimapa gerava 50 MB de lixo por segundo e levava a página a 1,2 GB.
+Era engano: vinha da captura do mouse num navegador sem tela. Com toque, como no celular, a taxa é zero. A bancada passou a simular um celular.
 
 ## Regras que não podem ser quebradas
 
@@ -70,13 +73,13 @@ No aparelho de verdade: abrir o jogo com `?medidor` no fim do endereço e anotar
 
 | Medida (praça, Baixa) | Antes | Meta |
 |---|---|---|
-| JavaScript por quadro | 6,0 ms | até 3,5 ms |
-| Linha principal por quadro | 40,3 ms | até 28 ms |
-| Desenhos | 258 | até 170 |
-| Triângulos | 759 mil | até 400 mil |
-| Lixo por quadro | 282 KB | até 90 KB |
-| Tempo de desenho da cena, com sombra | 245 ms | até 130 ms |
-| Entrada no mundo aberto | 9,7 a 11,3 s | até 7 s |
+| JavaScript por quadro | 6,3 ms | até 3,5 ms |
+| Processador da linha principal por quadro | 8,9 ms | até 5 ms |
+| Desenhos (média) | 205 | até 130 |
+| Triângulos (média) | 571 mil | até 300 mil |
+| Lixo por quadro | 292 KB | até 90 KB |
+| Tempo de desenho da cena, com sombra | 246 ms | até 130 ms |
+| Entrada no mundo aberto | 7,6 s | até 5,5 s |
 
 E mais: todos os testes de `tests/` passam, nenhum erro no console, saves antigos abrem, as 13 missões terminam nos dois caminhos.
 
