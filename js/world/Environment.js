@@ -211,7 +211,7 @@ export class Environment {
     this.sunColor.setRGB(1, lerp(0.55, 0.95, day - dusk * 0.5), lerp(0.3, 0.85, day - dusk * 0.6)); this.sun.color.copy(dia ? this.sunColor : LUAR);
 
     this.hemi.groundColor.copy(BOUNCE).lerp(BOUNCE2, L * day);
-    this.hemi.intensity = lerp(0.95, lerp(0.75, 1.3, L), day) * (1 - dark * 0.6) + Math.max(0, sol + lua - forca) * 0.32;
+    this.hemi.intensity = lerp(1.4, lerp(0.75, 1.3, L), day) * (1 - dark * 0.6) + Math.max(0, sol + lua - forca) * 0.32;
     this.hemi.color.setRGB(lerp(0.35, 0.8, day), lerp(0.42, 0.88, day), lerp(0.7, 1.0, day));
     if (this.raio) { this.hemi.color.lerp(CLARAO, this.raio); this.hemi.intensity += this.raio * 4; }
 

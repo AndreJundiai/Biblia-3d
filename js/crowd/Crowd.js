@@ -25,7 +25,7 @@ export class Crowd {
     this.state = new Uint8Array(count); this.kind = new Uint8Array(count); this.hp = new Uint8Array(count);
     this.act = new Uint8Array(count); this.scroll = new Uint8Array(count); this.face = F().fill(NaN); this.glide = F(); // rotina: pose, rolo na mão, para onde virar
     this.brain = null; this.navAt = null;
-    this.focus = new THREE.Vector3();
+    this.focus = new THREE.Vector3(); this.vista = new THREE.Vector3(); this.olha = new Float32Array(count); this.busca = new Float32Array(count);
     this.onStrike = null;       // (i) → golpe do agente i acertou o alvo da perseguição
     this.alive = true;
 
@@ -115,6 +115,13 @@ export class Crowd {
     this.focus.copy(point);
     for (let i = 0; i < this.count; i++) if (this.kind[i] === 0 && this.state[i] !== STATE.DOWN && Math.hypot(this.px[i] - point.x, this.pz[i] - point.z) < radius) this.fleeOne(i);
   }
+  // Quem está longe do perigo para e olha, em vez de seguir como se nada fosse
+  curiosos(point, perto, longe) {
+    this.vista.copy(point);
+    for (let i = 0; i < this.count; i++) if (this.kind[i] === 0 && this.state[i] === STATE.WANDER) { const d = Math.hypot(this.px[i] - point.x, this.pz[i] - point.z); if (d >= perto && d < longe && this.r() < 0.6) this.olha[i] = 2 + this.r() * 3; }
+  }
+  // Guarda sem ninguém à vista: anda depressa até um ponto da área de busca
+  procura(i, x, z, raio) { const a = this.r() * 6.283, d = Math.sqrt(this.r()) * raio; this.state[i] = STATE.PATROL; this.tx[i] = x + Math.sin(a) * d; this.tz[i] = z + Math.cos(a) * d; this.timer[i] = 7; this.pause[i] = 0; this.busca[i] = 7; }
   fleeOne(i) { this.state[i] = STATE.FLEE; this.timer[i] = 5 + this.r() * 4; this.pause[i] = 0; this.act[i] = 0; if (this.brain && this.kind[i] === 0) { this.brain.release(i); if (this.r() < 0.6 && this.brain.hide(i, this.focus.x, this.focus.z)) this.timer[i] = 25; } }
 
   // Detecção furtiva: retorna o índice do hostil/guarda que viu o jogador (ou -1).
@@ -175,8 +182,9 @@ export class Crowd {
       if (st === STATE.GONE || st === STATE.HOME) { this.on[i] = 0; continue; }
       let tx = this.tx[i], tz = this.tz[i], spd = this.speed[i], still = false;
       this.timer[i] -= dt; this.cool[i] -= dt;
-      this.face[i] = NaN; this.glide[i] = 0;
-      if (st === STATE.WANDER && this.brain && this.kind[i] === 0) { still = this.brain.step(i, dt); tx = this.tx[i]; tz = this.tz[i]; if (this.state[i] === STATE.HOME) continue; }
+      this.face[i] = NaN; this.glide[i] = 0; if (this.busca[i] > 0) { this.busca[i] -= dt; if (st === STATE.PATROL) spd = 3.6; }
+      if (st === STATE.WANDER && this.olha[i] > 0) { this.olha[i] -= dt; still = true; this.act[i] = 0; this.face[i] = Math.atan2(this.vista.x - this.px[i], this.vista.z - this.pz[i]); }
+      else if (st === STATE.WANDER && this.brain && this.kind[i] === 0) { still = this.brain.step(i, dt); tx = this.tx[i]; tz = this.tz[i]; if (this.state[i] === STATE.HOME) continue; }
       else if (st === STATE.WANDER || st === STATE.PATROL) {
         if (this.pause[i] > 0) { this.pause[i] -= dt; still = true; }
         else if (this.timer[i] < 0 || Math.hypot(tx - this.px[i], tz - this.pz[i]) < 1) {

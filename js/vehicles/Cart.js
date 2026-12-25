@@ -43,6 +43,16 @@ export class Cart {
   get broken() { return this.body.damage >= 1; }
 
   place(x, z, heading = this.body.heading) { this.body.place(x, z, heading, this.ground); this.show(0); this.snap = true; }
+  // Preso entre paredes: procura em volta o lugar livre mais perto, de preferência no mesmo rumo
+  solta() {
+    const { x, z } = this.pos, h0 = this.heading;
+    for (let r = 2; r <= 24; r += 1.5) for (let a = 0; a < 12; a++) for (const g of [0, Math.PI, Math.PI / 2, -Math.PI / 2]) {
+      const px = x + Math.sin(a * Math.PI / 6) * r, pz = z + Math.cos(a * Math.PI / 6) * r, h = h0 + g;
+      if (Math.abs(this.ground(px, pz) - this.pos.y) > 2 || this.collide(px, pz, h) || this.collide(px + Math.sin(h) * 2.5, pz + Math.cos(h) * 2.5, h)) continue;
+      this.place(px, pz, h); return true;
+    }
+    return false;
+  }
   setLod(k) { if (k === this.lod) return; this.lod = k; this.lods.forEach((l, i) => l.forEach(m => { m.visible = i === k; })); this.reins.visible = k === 0; }
   setVisible(on) { this.group.visible = on; this.reins.visible = on && this.lod === 0; for (const a of this.animals) a.group.visible = on; if (this.driver) this.driver.visible = on; for (const p of this.passengers) p.visible = on; }
   dispose() { const r = this.world.root; r.remove(this.group, this.reins); for (const a of this.animals) r.remove(a.group); if (this.driver?.userData?.human) r.remove(this.driver); for (const p of this.passengers) r.remove(p); for (const q of this.debris) r.remove(q.o); }
@@ -55,6 +65,7 @@ export class Cart {
       if (!ax && !az) { const g = w.groundAt(cx, cz), dir = Math.sign(b.v) || 1; if (g.deep || g.h - w.heightAt(cx - s * dir * 0.7, cz - c * dir * 0.7) > 0.55) { ax = b.x - x - s * dir * 0.002; az = b.z - z - c * dir * 0.002; } }
       if (Math.abs(ax) > Math.abs(px)) px = ax; if (Math.abs(az) > Math.abs(pz)) pz = az;
     }
+    if (px || pz) this.toca = true;
     return px || pz ? [x + px, z + pz] : null;
   };
 

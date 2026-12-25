@@ -128,6 +128,17 @@ export class World {
   addPlatform(x, z, w, d, top) { this.platforms.push({ x, z, hw: w / 2, hd: d / 2, top }); }
   addRamp(x, z, w, d, y0, y1, dir) { this.ramps.push({ x, z, hw: w / 2, hd: d / 2, y0, y1, dir }); }
 
+  // Altura do que ocupa este ponto: 0 livre, Infinity para o que não dá para transpor
+  barreira(x, z, r) {
+    for (const m of this.movers) if ((x - m.x) ** 2 + (z - m.z) ** 2 < (r + m.r) ** 2) return Infinity;
+    let h = 0; const cell = this.cellAt(x, z);
+    if (cell) for (const b of cell) {
+      if (b.off) continue; const dx = x - b.x, dz = z - b.z;
+      if (!b.box) { if (dx * dx + dz * dz < (r + b.r) ** 2) return Infinity; } else if (Math.abs(dx * b.c - dz * b.s) < b.hw + r && Math.abs(dx * b.s + dz * b.c) < b.hd + r) h = Math.max(h, b.h);
+    }
+    return h;
+  }
+
   // Empurra um círculo (x,z,r) para fora dos colisores. Retorna a posição corrigida.
   resolve(x, z, r, me = null) {
     if (me !== 'nav') for (const b of this.movers) {

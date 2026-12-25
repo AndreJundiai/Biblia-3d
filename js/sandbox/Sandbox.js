@@ -1,5 +1,6 @@
 // Regras do mundo aberto: suspeita e soldados, salteadores, montarias, viajantes, comércio,
 // trabalhos e vida das cidades. Nada aqui é letal: quem cai se levanta.
+import { ANDAR } from '../player/ajustes.js';
 import { opcoes } from '../core/Opcoes.js';
 import * as THREE from 'three';
 import { TUNE } from './config.js';
@@ -44,17 +45,19 @@ export class Sandbox {
     ctx.player.onStrike = () => this.strike();
     ctx.player.onStep = v => ctx.audio.step?.(v); ctx.player.onHoof = h => ctx.audio.hoof?.(h);
     ctx.player.onWheel = (v, slip) => ctx.audio.wheel?.(v, slip); ctx.player.onCrash = (v, c) => this.crash(v, c);
+    ctx.player.onQueda = h => { this.hitT = 0; this.health = Math.max(5, this.health - (h - ANDAR.quedaLivre) * ANDAR.danoQueda); ctx.audio.sfx?.('hurt'); };
+    ctx.player.onSolto = () => ctx.toast('O carro estava preso e foi posto em lugar livre.');
     ctx.player.speedMul = this.save.sandals ? 1.12 : 1;
     this.world.onUpdate((dt, t) => this.update(dt, t));
   }
-  destroy() { this.missoes.vez++; document.body.classList.remove('has-job'); const p = this.ctx.player; p.onStrike = p.onStep = p.onHoof = p.onWheel = p.onCrash = null; p.speedMul = 1; wet.value = wetness.value = 0; p.pose = undefined; this.persist(); this.hud.destroy(); document.getElementById('mini').classList.add('hidden'); }
+  destroy() { this.missoes.vez++; document.body.classList.remove('has-job'); const p = this.ctx.player; p.onStrike = p.onStep = p.onHoof = p.onWheel = p.onCrash = p.onQueda = p.onSolto = null; p.speedMul = 1; wet.value = wetness.value = 0; p.pose = undefined; this.persist(); this.hud.destroy(); document.getElementById('mini').classList.add('hidden'); }
   persist() { const p = this.ctx.player, s = this.save; s.health = Math.max(20, this.health); s.time = this.ctx.env.time; s.cart = this.traffic?.save(); if (!p.mount?.race) s.pos = [p.pos.x, p.pos.z, p.heading]; }
   get stars() { return Math.min(5, Math.ceil(this.heat - 0.001)); }
 
   // ================================================================ Povo
   buildPeople() {
     const w = this.world; this.crowds = [];
-    const strike = c => i => this.damage(c.kind[i] === 1 ? TUNE.guardDamage : TUNE.banditDamage, c.px[i], c.pz[i], c.kind[i]);
+    const strike = c => i => Math.hypot(c.px[i] - this.ctx.player.pos.x, c.pz[i] - this.ctx.player.pos.z) < 2.6 && this.damage(c.kind[i] === 1 ? TUNE.guardDamage : TUNE.banditDamage, c.px[i], c.pz[i], c.kind[i]);
     for (const id in TOWNS) {
       const t = TOWNS[id], R = t.R * 1.35;
       const c = new Crowd(w, { count: Math.round(t.people * (w.grassScale > 0.6 ? 1 : 0.6)), guards: t.guards, area: { x: t.plaza[0], z: t.plaza[1], w: R, d: R }, seed: id.length * 13 + t.people, sleepR: 95, speed: 1.25 });
@@ -198,33 +201,41 @@ export class Sandbox {
   }
   crime(kind, pos) {
     if (!this.witness(pos)) return false; const vila = this.crowds.find(c => c.town && Math.hypot(pos.x - TOWNS[c.town].x, pos.z - TOWNS[c.town].z) < TOWNS[c.town].R * 1.3)?.town; if (kind !== 'break') this.missoes.falado(kind === 'trample' ? 'hit' : kind, vila);
-    const before = this.stars; this.heat = Math.min(5, this.heat + TUNE.crimes[kind]); this.lostT = 0;
+    const before = this.stars; this.heat = Math.min(5, this.heat + TUNE.crimes[kind]); this.lostT = 0; this.avista();
+    for (const c of this.crowds) if (!c.asleep) c.curiosos(pos, 9, 30);
     if (this.stars > before) this.ctx.audio.sfx?.('alert');
     if (!this.save.met.heat && this.stars) { this.save.met.heat = 1; this.hud.say('', 'Você está sob suspeita. Saia da vista dos soldados até eles desistirem, ou acerte as contas com Zaqueu, em Jericó.', 8000); }
     return true;
   }
+  // Os soldados só sabem do último lugar em que alguém viu você
+  avista() { const p = this.ctx.player.pos, v = this.visto ||= { x: 0, z: 0 }; v.x = p.x; v.z = p.z; }
   updateHeat(dt) {
     const p = this.ctx.player, st = this.stars;
     if (!st) { if (this.squad.alive && !this.squad.state.some((s, i) => s !== STATE.GONE && Math.hypot(this.squad.px[i] - p.pos.x, this.squad.pz[i] - p.pos.z) < 60)) { this.squad.alive = false; this.squad.state.fill(STATE.GONE); } this.updateRiders(dt, 0); this.heat = Math.max(0, this.heat); return; }
-    let seen = false; const range = (TUNE.guardSeeR + st * 5) * (this.missoes.tem('manto') ? 0.85 : 1);
+    let seen = false; const busca = this.lostT > 1.5, cone = Math.cos(TUNE.searchCone * Math.PI / 180); if (!this.visto) this.avista(); const range = (TUNE.guardSeeR + st * 5) * (this.missoes.tem('manto') ? 0.85 : 1);
     if (!this.ctx.busy()) for (const c of this.crowds) {
       if (c.asleep || c === this.bandits) continue;
       for (let i = 0; i < c.count; i++) if (c.kind[i] === 1 && c.state[i] < STATE.DOWN) {
         const dx = p.pos.x - c.px[i], dz = p.pos.z - c.pz[i], d = Math.hypot(dx, dz); if (d > range) continue;
         const dir = [dx / d, dz / d], clear = d < 6 || this.world.clearance(c.px[i], c.py[i] + 1.5, c.pz[i], dir[0], (p.pos.y + 1.2 - c.py[i] - 1.5) / d, dir[1], d) >= d;
-        if (clear && !(p.crouching && d > 14)) { seen = true; c.chase(i, p.pos, 4); }
+        // procurando, só enxergam para a frente; na perseguição, já sabem para onde olhar
+        if (clear && !(p.crouching && d > 14) && (!busca || d < 5 || (dir[0] * Math.sin(c.heading[i]) + dir[1] * Math.cos(c.heading[i])) > cone)) { seen = true; c.chase(i, this.visto, 4); }
       }
     }
     seen = this.updateRiders(dt, st) || seen;
-    this.lostT = seen ? 0 : this.lostT + dt;
-    if (this.lostT > TUNE.loseTime) { this.heat -= dt / TUNE.decayTime; if (this.heat <= 0) { this.heat = 0; this.tried('fuga'); this.ctx.toast('Os soldados perderam o seu rastro.'); } }
+    if (seen) this.avista();
+    this.lostT = seen ? 0 : this.lostT + dt; const v = this.visto, fora = Math.hypot(p.pos.x - v.x, p.pos.z - v.z) > TUNE.searchR;
+    if (this.lostT > 1.5 && (this.buscaT = (this.buscaT ?? 0) - dt) < 0) {
+      this.buscaT = 0.7; for (const c of this.crowds) if (!c.asleep && c !== this.bandits) for (let i = 0; i < c.count; i++) if (c.kind[i] === 1 && (c.state[i] === STATE.CHASE || c.state[i] === STATE.PATROL && !(c.busca[i] > 0 && Math.hypot(c.px[i] - c.tx[i], c.pz[i] - c.tz[i]) > 1.5)) && Math.hypot(c.px[i] - v.x, c.pz[i] - v.z) < 70) c.procura(i, v.x, v.z, TUNE.searchR);
+    }
+    if (this.lostT > TUNE.loseTime * (fora ? 0.55 : 1)) { this.heat -= dt / TUNE.decayTime; if (this.heat <= 0) { this.heat = 0; this.tried('fuga'); this.ctx.toast('Os soldados perderam o seu rastro.'); } }
     // Reforços
     this.squadT -= dt;
     if (st >= TUNE.squadAt && this.squadT < 0 && this.lostT < 5) {
       this.squadT = 5; const s = this.squad; s.alive = true; let on = 0;
       for (let i = 0; i < s.count; i++) if (s.state[i] !== STATE.GONE) { if (Math.hypot(s.px[i] - p.pos.x, s.pz[i] - p.pos.z) > 80) s.state[i] = STATE.GONE; else on++; }
       for (let i = 0, add = 2; i < s.count && add && on < st * 2 - 1; i++) if (s.state[i] === STATE.GONE) {
-        for (let k = 0; k < 10; k++) { const a = p.yaw + (Math.random() - 0.5) * 2.4, x = p.pos.x + Math.sin(a) * 36, z = p.pos.z + Math.cos(a) * 36, [rx, rz] = this.world.resolve(x, z, 0.5); if (this.world.groundAt(rx, rz).deep || rx !== x || rz !== z) continue; s.px[i] = x; s.pz[i] = z; s.py[i] = this.world.heightAt(x, z); s.hp[i] = 4; s.fall[i] = 0; s.area = { x, z, w: 30, d: 30 }; s.state[i] = STATE.PATROL; s.chase(i, p.pos, 12); on++; add--; break; }
+        for (let k = 0; k < 10; k++) { const a = p.yaw + (Math.random() - 0.5) * 2.4, x = p.pos.x + Math.sin(a) * 36, z = p.pos.z + Math.cos(a) * 36, [rx, rz] = this.world.resolve(x, z, 0.5); if (this.world.groundAt(rx, rz).deep || rx !== x || rz !== z) continue; s.px[i] = x; s.pz[i] = z; s.py[i] = this.world.heightAt(x, z); s.hp[i] = 4; s.fall[i] = 0; s.area = { x, z, w: 30, d: 30 }; s.state[i] = STATE.PATROL; s.chase(i, this.visto, 12); on++; add--; break; }
       }
     }
   }
@@ -238,12 +249,15 @@ export class Sandbox {
     this.riders = this.riders.filter(r => {
       const d = dist(r.h.pos, p.pos); if ((!st && d > 40) || d > 130) { this.world.root.remove(r.h.group, r.f); return false; }
       const away = r.flee > 0 || !st; r.flee = (r.flee ?? 0) - dt; r.cool -= dt;
-      const want = Math.atan2(p.pos.x - r.h.pos.x, p.pos.z - r.h.pos.z) + (away ? Math.PI : 0), q = wrap(want - r.h.heading); r.h.heading += Math.max(-2.2 * dt, Math.min(2.2 * dt, q));
+      const linha = () => { const e = r.h.pos, dx = (p.pos.x - e.x) / d, dz = (p.pos.z - e.z) / d; return this.world.clearance(e.x, e.y + 2.2, e.z, dx, (p.pos.y + 1.2 - e.y - 2.2) / d, dz, d) >= d; };
+      if ((r.vT = (r.vT ?? 0) - dt) < 0) { r.vT = 0.2; r.ve = d < 6 || d < 55 && !(p.crouching && d > 14) && linha(); }
+      const v = this.visto ?? p.pos; if (!r.ve && (r.rT = (r.rT ?? 0) - dt) < 0) { r.rT = 4; const a = Math.random() * 6.283, q = Math.random() * TUNE.searchR; r.bx = v.x + Math.sin(a) * q; r.bz = v.z + Math.cos(a) * q; }
+      const ax = r.ve || away ? p.pos.x : r.bx, az = r.ve || away ? p.pos.z : r.bz, want = Math.atan2(ax - r.h.pos.x, az - r.h.pos.z) + (away ? Math.PI : 0), q = wrap(want - r.h.heading); r.h.heading += Math.max(-2.2 * dt, Math.min(2.2 * dt, q));
       const top = d < 3 && !away ? 2 : 10.8 * (Math.abs(q) > 1.2 ? 0.45 : 1); r.h.speed += Math.max(-12 * dt, Math.min(6 * dt, top - r.h.speed));
       let x = r.h.pos.x + Math.sin(r.h.heading) * r.h.speed * dt, z = r.h.pos.z + Math.cos(r.h.heading) * r.h.speed * dt; [x, z] = this.world.resolve(x, z, 0.7);
       if (!this.world.groundAt(x, z).deep) { r.h.pos.x = x; r.h.pos.z = z; } r.h.pos.y += (this.world.heightAt(x, z) - r.h.pos.y) * Math.min(1, dt * 12); r.h.place(dt); this.seat(r.h, r.f);
       if (!away && d < 2.6 && r.cool < 0 && !this.ctx.busy()) { r.cool = 2.2; this.damage(p.cart ? 9 : 14, r.h.pos.x, r.h.pos.z, 1); }
-      if (d < 60) seen = true; return true;
+      if (r.ve && !away) seen = true; return true;
     });
     return seen && st > 0;
   }
@@ -439,8 +453,15 @@ export class Sandbox {
     if (p.mount !== this.own) out.push({ x: this.own.pos.x, z: this.own.pos.z, dot: '#6fb7ff', far: true, size: 5 });
     { const c = this.traffic?.own; if (c && p.cart !== c) out.push({ x: c.pos.x, z: c.pos.z, dot: '#7fe07a', far: true, size: 5 }); for (const c2 of this.traffic?.carts ?? []) if (c2.rented && p.cart !== c2) out.push({ x: c2.pos.x, z: c2.pos.z, dot: '#7fe07a', far: true, size: 5 }); }
     if (this.waypoint) out.push({ icon: 'destino', ...this.waypoint, far: true });
+    if (this.stars && this.lostT > 1.5 && this.visto) out.push({ x: this.visto.x, z: this.visto.z, r: TUNE.searchR, cor: 'rgba(255,74,52,.28)' });
     if (!all) { for (const c of this.crowds) if (!c.asleep) for (let i = 0; i < c.count; i++) if (c.state[i] < STATE.DOWN && ((this.stars && c.kind[i] === 1) || (c.kind[i] === 3 && c.state[i] === STATE.CHASE))) out.push({ x: c.px[i], z: c.pz[i], dot: '#ff4a34' }); for (const r of this.riders) out.push({ x: r.h.pos.x, z: r.h.pos.z, dot: '#ff4a34', size: 5.5 }); }
     return out;
+  }
+  // Para onde aponta a seta do objetivo: destino marcado, trabalho ou o próximo ponto da história
+  rumo() {
+    const p = this.ctx.player.pos; if (this.waypoint) return this.waypoint; if (!this.job) return this.story() ?? null;
+    let m = null, md = Infinity; for (const l of [this.job.targets, this.job.animals]) for (const q of l) { const o = q.pos ? (q.found ? null : q.hint) : q; if (!o) continue; const d = Math.hypot(o.x - p.x, o.z - p.z); if (d < md) { md = d; m = o; } }
+    return m;
   }
   objective() { if (this.job) return this.job.title + (this.ctx.input.isTouch ? '' : `  ·  ${this.ctx.input.nome('x')} desiste`); const n = this.story(); return n ? `${n.title}: ${n.motivo} (${n.hint})` : 'A história terminou. O mundo continua aberto.'; }
 

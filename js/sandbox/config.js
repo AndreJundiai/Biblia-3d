@@ -6,6 +6,7 @@ export const TUNE = {
   crimes: { hit: 1, trample: 1, steal: 2, hitGuard: 2, break: 0.34 },
   witnessR: 24, guardSeeR: 34,
   loseTime: 9, decayTime: 5,             // s fora da vista · s por nível
+  searchR: 26, searchCone: 65,           // raio da busca em volta do último lugar em que viram você · meio ângulo da visão enquanto procuram
   squadAt: 2, ridersAt: 4,
   fine: 0.3, fineMax: 60,                // parte dos denários perdida na prisão
   robbed: 0.35,                          // parte levada pelos salteadores

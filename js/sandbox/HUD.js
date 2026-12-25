@@ -51,11 +51,11 @@ export class HUD {
     const q = s => this.root.querySelector(s);
     this.mini = q('#minimap'); this.cv = q('#minimap canvas'); this.g = this.cv.getContext('2d'); this.seta = q('#minimap i');
     this.place = q('#place'); this.bar = q('#health i'); this.money = q('#money b'); this.wanted = q('#wanted'); this.timer = q('#job-timer'); this.tip = q('#tip');
-    this.sub = document.getElementById('subtitle');
+    this.sub = document.getElementById('subtitle'); this.rumo = document.getElementById('rumo');
     this.root.classList.remove('hidden');
     this.last = {}; this.acc = 1; this.sujo = true; this.visto = {}; this.mede = () => { this.larg = 0; }; addEventListener('resize', this.mede);
   }
-  destroy() { removeEventListener('resize', this.mede); this.root.classList.add('hidden'); this.sub.classList.remove('show'); this.setTip(''); }
+  destroy() { removeEventListener('resize', this.mede); this.root.classList.add('hidden'); this.sub.classList.remove('show'); this.setTip(''); this.rumo.classList.add('hidden'); }
   set(el, key, v, fn) { if (this.last[key] !== v) { this.last[key] = v; fn(el, v); } }
   say(name, text, ms = 3600) { this.sub.innerHTML = ''; if (name) { const b = document.createElement('b'); b.textContent = name + ' '; this.sub.append(b); } this.sub.append(text); this.sub.classList.add('show'); clearTimeout(this.subT); this.subT = setTimeout(() => this.sub.classList.remove('show'), ms); }
   setTip(html) { this.set(this.tip, 'tip', html, (e, v) => { e.innerHTML = v; e.classList.toggle('hidden', !v); }); }
@@ -69,7 +69,15 @@ export class HUD {
     this.set(this.timer, 'tm', tm, (e, v) => { e.classList.toggle('hidden', v === null); if (v !== null) { e.textContent = `${Math.floor(v / 60)}:${String(v % 60).padStart(2, '0')}`; e.classList.toggle('low', v < 15); } });
     // O disco é desenhado com o norte para cima, poucas vezes por segundo; em todo quadro só gira, e isso a placa faz sem redesenhar
     const p = s.ctx.player; this.set(this.cv, 'giro', Math.round(p.yaw * 250) / 250, (e, v) => { e.style.transform = `rotate(${v}rad)`; }); this.set(this.seta, 'seta', Math.round((p.yaw + Math.PI - p.heading) * 60) / 60, (e, v) => { e.style.transform = `rotate(${v}rad)`; });
-    this.acc += dt; if (this.acc >= RITMO) { this.acc = 0; this.set(this.place, 'pl', s.placeName, (e, v) => { e.textContent = v; }); this.minimap(); }
+    this.acc += dt; if (this.acc >= RITMO) { this.acc = 0; this.set(this.place, 'pl', s.placeName, (e, v) => { e.textContent = v; }); this.minimap(); this.aponta(p); }
+  }
+  // Seta e distância do objetivo, relativas a para onde a câmera olha
+  aponta(p) {
+    const o = this.sb.rumo(), d = o ? Math.hypot(o.x - p.pos.x, o.z - p.pos.z) : 0, on = !!o && d > 6;
+    this.set(this.rumo, 'rumo', on, (e, v) => e.classList.toggle('hidden', !v)); if (!on) return;
+    let g = Math.round((p.yaw + Math.PI - Math.atan2(o.x - p.pos.x, o.z - p.pos.z)) * 57.2958 / 6) * 6; const antes = this.last.rumoG ?? g; g += Math.round((antes - g) / 360) * 360;   // gira pelo caminho curto
+    this.set(this.rumo.firstElementChild, 'rumoG', g, (e, v) => { e.style.transform = `rotate(${v}deg)`; });
+    this.set(this.rumo.lastElementChild, 'rumoD', d < 100 ? Math.round(d / 5) * 5 : Math.round(d / 10) * 10, (e, v) => { e.textContent = v + ' m'; });
   }
   minimap() {
     const { g, cv, sb } = this, p = sb.ctx.player, u = this.visto;
@@ -83,7 +91,7 @@ export class HUD {
     // os símbolos ficam de pé: giram ao contrário do disco
     const cola = (im, x, y) => { g.setTransform(c, -s, s, c, x, y); g.drawImage(im, -im.width / 2, -im.height / 2); }, lim = R - 9 * f;
     for (const b of blips) {
-      let x = (b.x - p.pos.x) * S, y = (b.z - p.pos.z) * S; if (b.r) { g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = 'rgba(255,220,120,.3)'; g.beginPath(); g.arc(R + x, R + y, b.r * S, 0, 7); g.fill(); continue; }
+      let x = (b.x - p.pos.x) * S, y = (b.z - p.pos.z) * S; if (b.r) { g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = b.cor ?? 'rgba(255,220,120,.3)'; g.beginPath(); g.arc(R + x, R + y, b.r * S, 0, 7); g.fill(); continue; }
       const d = Math.hypot(x, y); if (d > lim) { if (!b.far) continue; x *= lim / d; y *= lim / d; }
       if (b.dot) { const r = (b.size || 4) * f * 0.62; cola(pronto(`${b.dot}|${b.size}|${f}|${opcoes.cores}`, r * 4 + 3, q => { q.strokeStyle = '#1a1006'; q.lineWidth = f; ponto(q, b.dot, 0, 0, r); q.stroke(); }), R + x, R + y); } else { const r = 8 * f; cola(pronto(b.icon + '|' + f, r * 3.2, q => drawIcon(q, b.icon, 0, 0, r)), R + x, R + y); }
     }
@@ -95,7 +103,7 @@ export class HUD {
     const v = g.createRadialGradient(S / 2, S / 2, S * 0.4, S / 2, S / 2, S * 0.75); v.addColorStop(0, 'rgba(60,35,10,0)'); v.addColorStop(1, 'rgba(60,35,10,.5)'); g.fillStyle = v; g.fillRect(0, 0, S, S);
     g.textAlign = 'center'; g.textBaseline = 'middle';
     for (const l of LABELS) { g.font = l.big ? 'bold 17px Georgia' : l.sea ? 'italic 15px Georgia' : '15px Georgia'; g.lineWidth = 4; g.strokeStyle = l.sea ? 'rgba(30,60,70,.6)' : 'rgba(255,240,205,.8)'; g.fillStyle = l.sea ? '#e8f4f4' : l.big ? '#3a1c08' : 'rgba(80,50,20,.75)'; g.strokeText(l.n, X(l.x), X(l.z)); g.fillText(l.n, X(l.x), X(l.z)); }
-    for (const b of sb.blips(true)) { if (b.r) { g.fillStyle = 'rgba(255,220,120,.35)'; g.beginPath(); g.arc(X(b.x), X(b.z), b.r * k, 0, 7); g.fill(); } else if (b.dot) { ponto(g, b.dot, X(b.x), X(b.z), 4); } else drawIcon(g, b.icon, X(b.x), X(b.z), b.icon === 'historia' || b.icon === 'kairos' || b.icon === 'destino' ? 12 : 8.5); }
+    for (const b of sb.blips(true)) { if (b.r) { g.fillStyle = b.cor ?? 'rgba(255,220,120,.35)'; g.beginPath(); g.arc(X(b.x), X(b.z), b.r * k, 0, 7); g.fill(); } else if (b.dot) { ponto(g, b.dot, X(b.x), X(b.z), 4); } else drawIcon(g, b.icon, X(b.x), X(b.z), b.icon === 'historia' || b.icon === 'kairos' || b.icon === 'destino' ? 12 : 8.5); }
     const p = sb.ctx.player; g.save(); g.translate(X(p.pos.x), X(p.pos.z)); g.rotate(Math.PI - p.heading); g.fillStyle = '#fff'; g.strokeStyle = '#1a1006'; g.lineWidth = 2.5; g.beginPath(); g.moveTo(0, -14); g.lineTo(10, 11); g.lineTo(0, 5); g.lineTo(-10, 11); g.closePath(); g.fill(); g.stroke(); g.restore();
   }
 }

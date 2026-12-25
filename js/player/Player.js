@@ -5,8 +5,8 @@ import * as THREE from 'three';
 import { makeFigure, POSE, HAND, COVER } from '../characters/Humanoid.js';
 import { cast } from '../characters/People.js';
 import { clamp } from '../core/Noise.js';
+import { ANDAR } from './ajustes.js';
 
-const STEP = 0.75;     // desnível máximo escalável por passo
 const RADIUS = 0.4;
 const STRIKE = 0.55;
 const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
@@ -57,7 +57,7 @@ export class Player {
 
   spawn(world, x, z, heading = 0) {
     this.world = world;
-    this.boat = null;
+    this.boat = null; this.salto = null; this.presoT = 0;
     this.mount = null; this.leaveCart(false);
     this.stun = 0; this.fall = 0; this.vy = 0; this.air = false; this.strikeT = 0;
     this.vel.set(0, 0, 0); this.knock.set(0, 0, 0);
@@ -135,6 +135,8 @@ export class Player {
     if (mv.y < -0.08) { if (b.v > 0.4) k.brake = Math.min(1, -mv.y * 0.75); else k.throttle = mv.y; }
     if (!this.frozen && inp.down(' ')) { k.brake = 1; k.throttle = Math.max(0, k.throttle) * 0.2; } if (this.frozen) k.brake = 1;
     c.update(dt, k, true);
+    this.presoT = !this.frozen && !c.broken && Math.abs(k.throttle) > 0.3 && Math.abs(b.v) < 0.25 && c.toca ? this.presoT + dt : Math.max(0, this.presoT - dt * 2); c.toca = false;
+    if (this.presoT > ANDAR.presoCarro) { this.presoT = 0; if (c.solta()) this.onSolto?.(c); }
     if (b.hit > 1.2) { this.shake = Math.max(this.shake, Math.min(0.5, b.hit * 0.06)); this.onCrash?.(b.hit, c); }
     this.pos.copy(c.pos); this.heading = b.heading; this.vel.set(Math.sin(b.heading) * b.v, 0, Math.cos(b.heading) * b.v);
     this.moving = Math.abs(b.v) > 0.3; this.speedNow = Math.abs(b.v); this.crouching = false;
@@ -202,7 +204,7 @@ export class Player {
 
   // Move com colisão e bloqueio de degraus/água; devolve o solo
   slide(nx, nz, radius) {
-    const w = this.world, y = this.pos.y, lim = this.air ? 0.45 : STEP;
+    const w = this.world, y = this.pos.y, lim = this.air ? 0.45 : ANDAR.degrau;
     [nx, nz] = w.resolve(nx, nz, radius);
     let g = w.groundAt(nx, nz);
     const bad = q => q.h - y > lim || q.deep;
@@ -220,30 +222,61 @@ export class Player {
     if (jump && (!this.air || this.beira > 0)) { this.vy = jump; this.air = true; this.pulo = this.beira = 0; }
     if (this.air || g.h < this.pos.y - 0.35) {
       this.air = true;
-      this.vy -= 20 * dt;
+      this.vy -= ANDAR.gravidade * dt;
       this.pos.y += this.vy * dt;
-      if (this.pos.y <= g.h) { this.pos.y = g.h; if (this.vy < -9) this.shake = Math.max(this.shake, 0.15); this.vy = 0; this.air = false; }
+      if (this.pos.y <= g.h) { this.pos.y = g.h; const alto = this.vy * this.vy / (2 * ANDAR.gravidade); if (this.vy < -9) this.shake = Math.max(this.shake, 0.15); this.vy = 0; this.air = false; if (alto > ANDAR.quedaLivre) { this.stun = Math.max(this.stun, 0.9); this.shake = 0.4; this.onQueda?.(alto); } }
     } else { this.vy = 0; this.pos.y += (g.h - this.pos.y) * Math.min(1, dt * 18); }
   }
 
+  // Mureta, banca ou cerca baixa no caminho da corrida: devolve onde o pé cai do outro lado
+  mureta(dx, dz) {
+    const w = this.world, p = this.pos; let baixa = 0;
+    for (let d = 0.3; d <= ANDAR.larguraMureta; d += 0.3) {
+      const x = p.x + dx * d, z = p.z + dz * d, h = w.barreira(x, z, RADIUS); if (h > ANDAR.mureta) return null;
+      if (h > 0) { baixa = Math.max(baixa, h); continue; }
+      if (!baixa) { if (d > 0.9) return null; continue; }
+      const [rx, rz] = w.resolve(x, z, RADIUS); if (Math.abs(rx - x) + Math.abs(rz - z) > 0.01) return null;
+      const g = w.groundAt(x, z); return g.deep || Math.abs(g.h - p.y) > 1 ? null : { x0: p.x, y0: p.y, z0: p.z, x, y: g.h, z, alto: baixa + 0.25, t: 0, T: ANDAR.tempoMureta + d * 0.05 };
+    }
+    return null;
+  }
+  passaMureta(dt) {
+    const s = this.salto, k = Math.min(1, (s.t += dt) / s.T); this.air = k < 1; this.vy = 0;
+    this.pos.set(s.x0 + (s.x - s.x0) * k, s.y0 + (s.y - s.y0) * k + s.alto * 4 * k * (1 - k), s.z0 + (s.z - s.z0) * k);
+    this.moving = true; this.crouching = false; if (k >= 1) this.salto = null;
+  }
+
   updateWalk(dt) {
+    if (this.salto) return this.passaMureta(dt);
     const inp = this.input;
     const mv = this.stun > 0 || this.boardT > 0.15 ? { x: 0, y: 0 } : inp.moveVector();
     const crouch = inp.crouching();
     const run = inp.running() && !crouch;
     const slow = this.strikeT > 0 ? 0.45 : 1;
-    const speed = (crouch ? 1.6 : run ? 6.4 : 3) * this.speedMul * slow;
+    const speed = (crouch ? ANDAR.agachado : run ? ANDAR.corrida : ANDAR.passo) * this.speedMul * slow;
     // Direção relativa à câmera
     const fx = -Math.sin(this.yaw), fz = -Math.cos(this.yaw), rx = -fz, rz = fx;
     const dx = (fx * mv.y + rx * mv.x) * speed, dz = (fz * mv.y + rz * mv.x) * speed;
-    const gain = Math.hypot(dx, dz) > Math.hypot(this.vel.x, this.vel.z), rate = (this.air ? 6 : gain ? (run ? 13 : 16) : 22) * dt;
+    const gain = Math.hypot(dx, dz) > Math.hypot(this.vel.x, this.vel.z), rate = (this.air ? ANDAR.noAr : gain ? (run ? ANDAR.arranqueCorrendo : ANDAR.arranque) : ANDAR.freio) * dt;
     const ex = dx - this.vel.x, ez = dz - this.vel.z, el = Math.hypot(ex, ez), q = el > 1e-4 ? Math.min(1, Math.max(rate / el, this.air ? 0 : dt * 6)) : 0;
     this.vel.x += ex * q; this.vel.z += ez * q;
     this.knock.multiplyScalar(Math.exp(-dt * 5));
     // Pulo apertado um pouco antes de tocar o chão, ou logo depois de sair da beirada, ainda vale
-    this.pulo = inp.hit(' ') ? 0.13 : (this.pulo ?? 0) - dt; this.beira = this.air ? (this.beira ?? 0) - dt : 0.1;
+    this.pulo = inp.hit(' ') ? ANDAR.memoriaPulo : (this.pulo ?? 0) - dt; this.beira = this.air ? (this.beira ?? 0) - dt : ANDAR.tolerancia;
+    const ax = this.pos.x, az = this.pos.z, ay = this.pos.y; this.blockedNow = false;
     const g = this.slide(this.pos.x + (this.vel.x + this.knock.x) * dt, this.pos.z + (this.vel.z + this.knock.z) * dt, RADIUS);
-    this.gravity(g, dt, this.pulo > 0 && this.stun <= 0 && !crouch ? 6.6 : 0);
+    this.gravity(g, dt, this.pulo > 0 && this.stun <= 0 && !crouch ? ANDAR.pulo : 0);
+    // Correndo e barrado: passa por cima do que é baixo, ou salta o degrau alto
+    const pede = Math.hypot(dx, dz);
+    if (run && pede > 4 && !this.air && this.stun <= 0 && this.strikeT <= 0 && this.knock.lengthSq() < 0.5) {
+      const ux = dx / pede, uz = dz / pede, andou = (this.pos.x - ax) * ux + (this.pos.z - az) * uz;
+      this.barrado = andou < pede * dt * 0.4 ? (this.barrado ?? 0) + dt : 0;
+      if (this.barrado > 0.08) {
+        this.barrado = 0; this.salto = this.mureta(ux, uz);
+        if (this.salto) { this.heading = Math.atan2(ux, uz); this.speedNow = pede; return; }
+        const d = this.world.groundAt(ax + ux * 0.6, az + uz * 0.6); if (!d.deep && d.h - ay > ANDAR.degrau && d.h - ay <= ANDAR.mureta) { this.vy = Math.sqrt(2 * ANDAR.gravidade * (d.h - ay + 0.3)); this.air = true; }
+      }
+    } else this.barrado = 0;
 
     const hv = Math.hypot(this.vel.x, this.vel.z);
     if (this.strikeT > 0 && mv.x === 0 && mv.y === 0) this.heading += wrap(this.yaw + Math.PI - this.heading) * Math.min(1, dt * 14);
