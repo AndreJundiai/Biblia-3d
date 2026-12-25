@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import { fbm, smoothstep, lerp, clamp } from '../core/Noise.js';
 import { textures, pbr } from '../world/Materials.js';
 import { Mosaico } from '../core/Mosaico.js';
+import { Tarefa } from '../core/Folga.js';
 
 export const SIZE = 1600, HALF = SIZE / 2, CELL = 4, N = SIZE / CELL;
 
@@ -104,13 +105,9 @@ function rawHeight(x, z) {
 }
 
 // Grade de alturas compartilhada entre malha e física
-let grid = null;
-function heights() {
-  if (grid) return grid;
-  grid = new Float32Array((N + 1) * (N + 1));
-  for (let j = 0; j <= N; j++) for (let i = 0; i <= N; i++) grid[j * (N + 1) + i] = rawHeight(i * CELL - HALF, j * CELL - HALF);
-  return grid;
-}
+const grid = new Float32Array((N + 1) * (N + 1));
+const alturas = new Tarefa(function* () { for (let j = 0; j <= N; j++) { for (let i = 0; i <= N; i++) grid[j * (N + 1) + i] = rawHeight(i * CELL - HALF, j * CELL - HALF); if (j % 4 === 3) yield; } });
+function heights() { if (!alturas.pronta) alturas.termina(); return grid; }
 // Mesma triangulação da malha: o pé do jogador toca exatamente o chão desenhado
 export function terraHeight(x, z) {
   const g = heights();
@@ -171,6 +168,19 @@ function mask() {
   return maskCanvas = cv;
 }
 
+// Normal e cor de cada ponto da grade; o desenho em placas fica no Mosaico
+const pele = {};
+const cores = new Tarefa(function* () {
+  alturas.termina(); const H = grid, L = N + 1, nor = pele.nor = new Int16Array(L * L * 4), cor = pele.cor = new Uint8Array(L * L * 4), c = new THREE.Color();
+  for (let j = 0; j < L; j++) {
+    for (let i = 0; i < L; i++) {
+      const k = j * L + i, sx = (H[i ? k - 1 : k] - H[i < N ? k + 1 : k]) / (2 * CELL), sz = (H[j ? k - L : k] - H[j < N ? k + L : k]) / (2 * CELL), g = Math.sqrt(sx * sx + sz * sz), l = 32767 / Math.sqrt(sx * sx + 1 + sz * sz);
+      nor[k * 4] = sx * l; nor[k * 4 + 1] = l; nor[k * 4 + 2] = sz * l; groundColor(i * CELL - HALF, j * CELL - HALF, H[k], g, c); cor[k * 4] = Math.min(255, c.r * 255 + 0.5); cor[k * 4 + 1] = Math.min(255, c.g * 255 + 0.5); cor[k * 4 + 2] = Math.min(255, c.b * 255 + 0.5); cor[k * 4 + 3] = 255;
+    }
+    if (j % 4 === 3) yield;
+  }
+});
+
 export function buildTerrainMesh(world) {
   const H = heights();
   const maskTex = new THREE.CanvasTexture(mask());
@@ -203,12 +213,7 @@ export function buildTerrainMesh(world) {
   };
   pbr(mat, 'chao', { normal: 0.5 }); chao(mat);
   mat.map.repeat.set(1, 1);
-  // Normal e cor de cada ponto da grade; o desenho em placas fica no Mosaico
-  const L = N + 1, nor = new Int16Array(L * L * 4), cor = new Uint8Array(L * L * 4), c = new THREE.Color();
-  for (let j = 0; j < L; j++) for (let i = 0; i < L; i++) {
-    const k = j * L + i, sx = (H[i ? k - 1 : k] - H[i < N ? k + 1 : k]) / (2 * CELL), sz = (H[j ? k - L : k] - H[j < N ? k + L : k]) / (2 * CELL), l = 32767 / Math.hypot(sx, 1, sz);
-    nor[k * 4] = sx * l; nor[k * 4 + 1] = l; nor[k * 4 + 2] = sz * l; groundColor(i * CELL - HALF, j * CELL - HALF, H[k], Math.hypot(sx, sz), c); cor[k * 4] = Math.min(255, c.r * 255 + 0.5); cor[k * 4 + 1] = Math.min(255, c.g * 255 + 0.5); cor[k * 4 + 2] = Math.min(255, c.b * 255 + 0.5); cor[k * 4 + 3] = 255;
-  }
+  cores.termina(); const { nor, cor } = pele;
   const m = new Mosaico({ n: N, cel: CELL, alt: H, nor, cor, material: mat, nitidez: () => world.nitidez ?? 1 }); m.name = 'terreno'; m.receiveShadow = true; m.renderOrder = 5;      // depois do que está em cima dele: o chão tapado não é calculado
   return world.add(m);
 }
@@ -229,28 +234,31 @@ export function aguaPerto(x, z) {
 
 // Mapa ilustrado (pergaminho) para o minimapa e a tela de mapa
 let art = null;
-export function mapArt() {
-  if (art) return art;
+export function mapArt() { if (!mapa.pronta) mapa.termina(); return art; }
+const mapa = new Tarefa(function* () {
   const S = 1200, cv = document.createElement('canvas'), H = heights(), k = S / SIZE;
   cv.width = cv.height = S;
   const g = cv.getContext('2d'), P = 400, small = document.createElement('canvas');
   small.width = small.height = P;
-  const sg = small.getContext('2d'), im = sg.createImageData(P, P), c = new THREE.Color();
-  for (let j = 0; j < P; j++) for (let i = 0; i < P; i++) {
+  const sg = small.getContext('2d'), im = sg.createImageData(P, P), px = im.data, c = new THREE.Color(), VERDE = C(0.58, 0.6, 0.36), AREIA = C(0.86, 0.72, 0.48);
+  for (let j = 0; j < P; j++) { if (j % 8 === 7) yield; for (let i = 0; i < P; i++) {
     const h = H[j * (N + 1) + i], hx = H[j * (N + 1) + i + 1], hz = H[(j + 1) * (N + 1) + i], x = i * CELL - HALF, z = j * CELL - HALF;
     const shade = clamp(1 + (h - hx + h - hz) * 0.09, 0.72, 1.25), b = biome(x, z), o = (j * P + i) * 4;
     if (h < -0.25) c.setRGB(0.3 - Math.min(0.12, -h * 0.02), 0.45, 0.5);
-    else { c.setRGB(0.78, 0.68, 0.47).lerp(C(0.58, 0.6, 0.36), b.green * 0.8).lerp(C(0.86, 0.72, 0.48), b.desert * 0.8).multiplyScalar(shade * (0.92 + h * 0.002)); }
-    im.data.set([c.r * 255, c.g * 255, c.b * 255, 255], o);
-  }
+    else { c.setRGB(0.78, 0.68, 0.47).lerp(VERDE, b.green * 0.8).lerp(AREIA, b.desert * 0.8).multiplyScalar(shade * (0.92 + h * 0.002)); }
+    px[o] = c.r * 255; px[o + 1] = c.g * 255; px[o + 2] = c.b * 255; px[o + 3] = 255;
+  } }
+  yield;
   sg.putImageData(im, 0, 0);
   g.imageSmoothingQuality = 'high'; g.drawImage(small, 0, 0, S, S);
   g.setTransform(k, 0, 0, k, S / 2, S / 2); g.lineCap = g.lineJoin = 'round';
   for (const f of FIELDS) { g.save(); g.translate(f.x, f.z); g.rotate(-f.rot); g.fillStyle = 'rgba(190,150,50,.45)'; g.fillRect(-f.w / 2, -f.d / 2, f.w, f.d); g.restore(); }
   for (const [w, col] of [[10, '#6b5230'], [6.5, '#f0dcae']]) { g.lineWidth = w; g.strokeStyle = col; for (const r of ROADS) { g.beginPath(); r.line.forEach(([x, z], i) => i ? g.lineTo(x, z) : g.moveTo(x, z)); g.stroke(); } }
   g.lineWidth = 9; g.strokeStyle = '#e2c48c'; g.beginPath(); g.ellipse(TRACK.x, TRACK.z, TRACK.rx - 6, TRACK.rz - 6, 0, 0, 7); g.stroke();
-  return art = cv;
-}
+  art = cv;
+});
+// O que dá para deixar pronto antes de o jogador entrar
+export const preparo = [alturas, cores, mapa];
 export function drawHousesOnMap(list) {
   const cv = mapArt(), g = cv.getContext('2d');
   if (cv.dataset.houses) return; cv.dataset.houses = '1';

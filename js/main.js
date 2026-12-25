@@ -32,7 +32,8 @@ import { drawMap, mapHitTest, GEO } from './ui/MapView.js';
 import terra from './regions/terra.js';
 import { LEGEND, drawIcon } from './sandbox/HUD.js';
 import { TRY } from './sandbox/content.js';
-import { HALF, SIZE } from './sandbox/geography.js';
+import { HALF, SIZE, preparo } from './sandbox/geography.js';
+import { naFolga } from './core/Folga.js';
 import jundiai from './regions/jundiai.js';
 import { Kairos } from './ui/Kairos.js';
 import { amostra, ligaAmostra, refrescaLajes, ambiente, zeraPlacas } from './world/Amostra.js';
@@ -67,6 +68,7 @@ const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPrefere
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.shadowMap.enabled = true;
+renderer.debug.checkShaderErrors = /[?&]erros/.test(location.search);      // conferir cada shader obriga a página a esperar por ele; só com ?erros=1
 const store = { get: k => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch { /* sem armazenamento */ } } };
 // Níveis de qualidade. scale: resolução máxima · msaa: amostras · ao: oclusão ambiente · lights: tochas acesas ao mesmo tempo
 export const QUALITY = {
@@ -290,7 +292,7 @@ async function loadRegion(id, { white = false } = {}) {
   const r = REGION_BY_ID[id] || terra, from = current?.id;
   loading = true;
   ui.prompt.classList.add('hidden');
-  await fadeTo(true, white, white ? 1600 : 900);
+  if (white) await fadeTo(true, true, 1600); else { fadeTo(true, false, 500); await sleep(420); }
   if (ctx.sandbox) { ctx.sandbox.destroy(); ctx.sandbox = null; }
   ctx.cena = null; player.boat = null; player.dismount(); player.firstPerson = !!r.firstPerson; kairos.region = r.id;
   $('#loading-tip').textContent = r.id === 'terra' ? 'Preparando a terra…' : '';
@@ -654,10 +656,12 @@ const people = cast.load().catch(e => console.warn('Modelos do Blender não carr
   monta(galileia);
   player.spawn(world, -14, 8, 0);
   player.model.visible = false;
+  env.update(0, player.pos);                  // o mapa do céu entra antes de compilar; depois, cada shader seria feito duas vezes
   await prepararShaders();
   resize();
   frame();
   $('#loading').textContent = ''; window.kairosPronto?.();
+  naFolga(...preparo); setTimeout(() => models.load().catch(() => {}), 600);        // enquanto a tela inicial está aberta: relevo, mapa e modelos do mundo aberto
   $('#btn-continue').disabled = !state.hasSave();
   await fadeTo(false, false, 1500);
   // Atalhos de teste: ?regiao=efeso
