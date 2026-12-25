@@ -608,8 +608,12 @@ function tick(fixed) {
   grade.uniforms.uLook.value = env.look ?? 0; grade.uniforms.uTime.value = elapsed % 100; grade.uniforms.toneMappingExposure.value = renderer.toneMappingExposure;
   // Em pausa a imagem não muda: desenha três quadros e para
   parado = paused && !loading && ui.title.classList.contains('hidden') ? parado + 1 : 0;
-  if (!fixed && parado <= 3 && !compilando) { medidor.antes(); renderer.shadowMap.autoUpdate = quality !== 'baixa'; if (quality === 'baixa' && (shadowTick ^= 1)) renderer.shadowMap.needsUpdate = true;   // no nível baixo, sombras a cada dois quadros
-    meter?.push(raw); composer.writeBuffer = composer.renderTarget1; composer.readBuffer = composer.renderTarget2; composer.render(dt); medidor.depois(); }   // a cena sempre no alvo que tem profundidade
+  if (!fixed && parado <= 3 && !compilando) { medidor.antes(); meter?.push(raw); desenha(quality !== 'baixa' || !!(shadowTick ^= 1), dt); medidor.depois(); }   // no nível baixo, sombras a cada dois quadros
+}
+// Um quadro na tela. sombra: refaz o mapa de sombras agora (uma vez só, mesmo nos níveis com vários passes)
+function desenha(sombra = true, dt = 1 / 60) {
+  renderer.shadowMap.autoUpdate = false; renderer.shadowMap.needsUpdate = sombra;
+  composer.writeBuffer = composer.renderTarget1; composer.readBuffer = composer.renderTarget2; composer.render(dt);   // a cena sempre no alvo que tem profundidade
 }
 
 // Jogo minimizado ou aba escondida: grava e cala o som
@@ -663,4 +667,4 @@ canvas.addEventListener('webglcontextlost', () => {
   window.kairosAviso?.('A placa de vídeo parou de responder. Seu progresso está salvo: recarregue e use "Continuar".' + (modo === 'auto' ? '' : ' Se acontecer de novo, baixe a qualidade no menu de pausa.'), true);
 });
 
-window.__game = { regulador, nivel: () => ({ modo, quality, placa }), cast, medir, medidor, turbo: n => { turbo = n; env.quiet = n > 0; }, renderer, input, dialogue, state, world, player, env, ctx, loadRegion, REGIONS, start: id => { startGame(); return loadRegion(id); } };
+window.__game = { desenha, regulador, nivel: () => ({ modo, quality, placa }), cast, medir, medidor, turbo: n => { turbo = n; env.quiet = n > 0; }, renderer, input, dialogue, state, world, player, env, ctx, loadRegion, REGIONS, start: id => { startGame(); return loadRegion(id); } };
