@@ -182,7 +182,12 @@ export function buildTerrainMesh(world) {
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vW; varying vec3 vN0; uniform sampler2D uMask; float vPud;')
       .replace('#include <color_fragment>', `#include <color_fragment>
         float dist = length(vViewPosition);
-        vec3 det = texture2D(map, vW.xz * .23).rgb, big = texture2D(map, vW.xz * .012).rgb;
+        #ifdef USE_MAP
+        vec3 det = sampledDiffuseColor.rgb;
+        #else
+        vec3 det = vec3(.4);
+        #endif
+        vec3 big = texture2D(map, vW.xz * .012).rgb;
         diffuseColor.rgb *= mix(vec3(1.), det * 2.0, .75 * (1. - smoothstep(20., 70., dist))) * (.72 + .8 * big);
         vec3 mk = texture2D(uMask, vW.xz / ${SIZE}. + .5).rgb;
         float edge = mk.r + (det.r - .4) * .5 * step(.05, mk.r);
@@ -192,8 +197,7 @@ export function buildTerrainMesh(world) {
         diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(.3,.2,.1), vec3(.5,.38,.13), fur), mk.b * .85);
         diffuseColor.rgb = mix(diffuseColor.rgb, dust * 1.08, smoothstep(.2, .75, edge) * .9);
         // poças nos lugares planos, onde o ruído largo faz baixada
-        vPud = uWetG * smoothstep(.40, .33, texture2D(map, vW.xz * .037 + .3).g) * smoothstep(.965, .995, normalize(vN0).y) * (1. - smoothstep(60., 110., dist));
-        diffuseColor.rgb *= 1. - .45 * vPud;`)
+        vPud = 0.; if (uWetG > .001) { vPud = uWetG * smoothstep(.40, .33, texture2D(map, vW.xz * .037 + .3).g) * smoothstep(.965, .995, normalize(vN0).y) * (1. - smoothstep(60., 110., dist)); diffuseColor.rgb *= 1. - .45 * vPud; }`)
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, .04, vPud);')
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal = normalize(mix(normal, normalize(vNormal), vPud));');
   };
@@ -205,8 +209,22 @@ export function buildTerrainMesh(world) {
     const k = j * L + i, sx = (H[i ? k - 1 : k] - H[i < N ? k + 1 : k]) / (2 * CELL), sz = (H[j ? k - L : k] - H[j < N ? k + L : k]) / (2 * CELL), l = 32767 / Math.hypot(sx, 1, sz);
     nor[k * 4] = sx * l; nor[k * 4 + 1] = l; nor[k * 4 + 2] = sz * l; groundColor(i * CELL - HALF, j * CELL - HALF, H[k], Math.hypot(sx, sz), c); cor[k * 4] = Math.min(255, c.r * 255 + 0.5); cor[k * 4 + 1] = Math.min(255, c.g * 255 + 0.5); cor[k * 4 + 2] = Math.min(255, c.b * 255 + 0.5); cor[k * 4 + 3] = 255;
   }
-  const m = new Mosaico({ n: N, cel: CELL, alt: H, nor, cor, material: mat, nitidez: () => world.nitidez ?? 1 }); m.name = 'terreno'; m.receiveShadow = true;
+  const m = new Mosaico({ n: N, cel: CELL, alt: H, nor, cor, material: mat, nitidez: () => world.nitidez ?? 1 }); m.name = 'terreno'; m.receiveShadow = true; m.renderOrder = 5;      // depois do que está em cima dele: o chão tapado não é calculado
   return world.add(m);
+}
+
+// Distância até a água mais próxima (aproximada, em metros): grade de 16 m, preenchida em duas passadas
+let molhado = null;
+export function aguaPerto(x, z) {
+  const Q = 100, P = N / Q;
+  if (!molhado) {
+    const H = heights(), D = molhado = new Float32Array(Q * Q).fill(1e4), L = N + 1, q = (i, j) => i < 0 || j < 0 || i >= Q || j >= Q ? 1e4 : D[j * Q + i], m = P * CELL;
+    for (let j = 0; j < Q; j++) for (let i = 0; i < Q; i++) { let ha = false; for (let v = 0; v <= P && !ha; v++) for (let u = 0; u <= P; u++) if (H[(j * P + v) * L + i * P + u] < 0.3) { ha = true; break; } if (ha) D[j * Q + i] = 0; }
+    for (let j = 0; j < Q; j++) for (let i = 0; i < Q; i++) D[j * Q + i] = Math.min(D[j * Q + i], q(i - 1, j) + m, q(i, j - 1) + m, q(i - 1, j - 1) + m * 1.414, q(i + 1, j - 1) + m * 1.414);
+    for (let j = Q - 1; j >= 0; j--) for (let i = Q - 1; i >= 0; i--) D[j * Q + i] = Math.min(D[j * Q + i], q(i + 1, j) + m, q(i, j + 1) + m, q(i + 1, j + 1) + m * 1.414, q(i - 1, j + 1) + m * 1.414);
+  }
+  const i = Math.floor((x + HALF) / (P * CELL)), j = Math.floor((z + HALF) / (P * CELL)), fora = Math.max(0, -i, i - Q + 1, -j, j - Q + 1); if (fora) return 0;
+  return Math.min(molhado[j * Q + i], HALF - Math.abs(x), HALF - Math.abs(z));
 }
 
 // Mapa ilustrado (pergaminho) para o minimapa e a tela de mapa

@@ -3,6 +3,8 @@
 import * as THREE from 'three';
 import { Sky } from 'three/addons/objects/Sky.js';
 import { clamp, lerp, smoothstep } from '../core/Noise.js';
+import { coresDoCeu } from '../core/Luz.js';
+import { nuvens } from './Ruido.js';
 
 const NIGHT = new THREE.Color(0x0d1220), DUSK = new THREE.Color(0xd98a55), STORM = new THREE.Color(0x3a3a40), HAZE = new THREE.Color(0xc3cbd0), BOUNCE = new THREE.Color(0x6b5a3f), BOUNCE2 = new THREE.Color(0xa88d66), MOON = new THREE.Vector3(-40, 80, 30).normalize(), LUAR = new THREE.Color(0x9fb4e0), CLARAO = new THREE.Color(0xd8e4ff);
 const LATITUDE = 31.8 * Math.PI / 180, VIRADA = 0.16;      // fração do dia em que a lâmpada passa de sol a lua
@@ -16,10 +18,11 @@ export class Environment {
     this.fixedTime = false;
     this.overcast = 0;         // 0..1 (escurecimento, tempestade)
     this.darkness = 0;         // trevas ao meio-dia (Mt 27:45)
+    this.sombra = { X: new THREE.Vector3(1, 0, 0), Y: new THREE.Vector3(0, 0, 1), C: null };      // eixos e centro da área com sombra, para quem escolhe o que entra nela
     this.sunDir = new THREE.Vector3(); this.sunColor = new THREE.Color(); this._haze = new THREE.Color(); this.look = 0;
 
     this.sky = new Sky();
-    this.sky.scale.setScalar(4500);
+    this.sky.scale.setScalar(4500); this.sky.renderOrder = 10;      // por último: só pinta onde não há nada na frente
     const u = this.sky.material.uniforms;
     u.turbidity.value = 6;
     u.rayleigh.value = 1.4;
@@ -32,7 +35,7 @@ export class Environment {
 
     // Reflexos: mapa de ambiente (PMREM) gerado a partir do próprio céu, recalculado
     // conforme o sol se move — água, mármore e ouro refletem o céu do momento.
-    this.pmrem = new THREE.PMREMGenerator(renderer);
+    this.pmrem = new THREE.PMREMGenerator(renderer); const tam = this.pmrem._setSize; this.pmrem._setSize = function () { tam.call(this, 128); };      // o céu é liso: metade do tamanho, um quarto do custo
     this.envScene = new THREE.Scene();
     this.envSky = new Sky();
     this.envSky.material = this.sky.material;
@@ -93,14 +96,11 @@ export class Environment {
     const geo = new THREE.SphereGeometry(2800, 48, 16, 0, Math.PI * 2, 0, Math.PI * 0.48);
     const mat = new THREE.ShaderMaterial({
       transparent: true, depthWrite: false, side: THREE.BackSide, fog: false,
-      uniforms: { uTime: { value: 0 }, uSun: { value: new THREE.Color(1, 1, 1) }, uDay: { value: 1 }, uCover: { value: 0.45 }, uSunDir: { value: new THREE.Vector3(0, 1, 0) } },
+      uniforms: { uTime: { value: 0 }, uSun: { value: new THREE.Color(1, 1, 1) }, uDay: { value: 1 }, uCover: { value: 0.45 }, uSunDir: { value: new THREE.Vector3(0, 1, 0) }, uNuvem: { value: nuvens() } },
       vertexShader: `varying vec3 vDir; void main(){ vDir = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
       fragmentShader: `
         varying vec3 vDir; uniform float uTime; uniform vec3 uSun; uniform float uDay; uniform float uCover; uniform vec3 uSunDir;
-        float h(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-        float n(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f);
-          return mix(mix(h(i), h(i+vec2(1,0)), f.x), mix(h(i+vec2(0,1)), h(i+vec2(1,1)), f.x), f.y); }
-        float fbm(vec2 p){ float s = 0.0, a = 0.5; for (int i = 0; i < 5; i++){ s += a * n(p); p = p * 2.03 + 1.7; a *= 0.5; } return s; }
+        uniform sampler2D uNuvem; float fbm(vec2 p){ return texture2D(uNuvem, p * .0625).r; }          // cinco camadas de ruído já somadas numa textura que se repete
         void main(){
           if (vDir.y < 0.02) discard;
           vec2 uv = vDir.xz / (vDir.y + 0.15) * 1.6 + vec2(uTime * 0.012, uTime * 0.004);
@@ -125,17 +125,17 @@ export class Environment {
       if (!force) return;
       const s = new THREE.Scene();
       s.background = new THREE.Color(this.vision.fogColor ?? this.vision.background);
-      if (this.envRT) this.envRT.dispose();
-      this.envRT = this.pmrem.fromScene(s, 0.04);
-      this.scene.environment = this.envRT.texture;
+      this.trocaMapa(this.pmrem.fromScene(s, 0.04)); coresDoCeu(null, s.background);
       return;
     }
-    if (!force && Math.abs(this.time - this.envTime) < 0.02) return;
-    this.envTime = this.time;
-    const old = this.envRT;
-    this.envRT = this.pmrem.fromScene(this.envScene, 0.02, 0.1, 100);
-    this.scene.environment = this.envRT.texture;
-    if (old) old.dispose();
+    if (!force && Math.abs(this.time - this.envTime) < (this.poupa ? 0.045 : 0.02)) return;
+    this.envTime = this.time; coresDoCeu(this.sky.material.uniforms);
+    this.trocaMapa(this.pmrem.fromScene(this.envScene, 0.02, 0.1, 100));
+  }
+  // Troca só a textura por dentro. Com um objeto novo, o three refaria a conta do programa de todos os materiais, um engasgo a cada troca
+  trocaMapa(novo) {
+    const P = this.renderer.properties; if (!this.envRT) { this.envRT = novo; this.scene.environment = novo.texture; return; }
+    const a = P.get(this.envRT.texture), b = P.get(novo.texture), t = a.__webglTexture; a.__webglTexture = b.__webglTexture; b.__webglTexture = t; novo.dispose(); this.scene.environment = this.envRT.texture;
   }
 
   configure(cfg = {}) {
@@ -145,8 +145,7 @@ export class Environment {
     this.baseFog = cfg.fog ?? 0.004;
     this.timeSpeed = cfg.timeSpeed ?? 1 / 600;
     this.exposure = cfg.exposure ?? 1;
-    const R = cfg.shadowRange ?? 45, sc = this.sun.shadow.camera;
-    if (sc.right !== R) { sc.left = sc.bottom = -R; sc.right = sc.top = R; sc.updateProjectionMatrix(); }
+    this.raioSombra = cfg.shadowRange ?? 45; this.areaSombra();
     this.fogTint.set(cfg.fogColor ?? 0xd9c7a2);
     this.overcast = cfg.overcast ?? 0;
     this.darkness = 0;
@@ -163,6 +162,19 @@ export class Environment {
     this.clouds.material.uniforms.uCover.value = this.baseCover;
     this.envTime = -1;
     this.pendingEnv = true;
+  }
+
+  // Metade do lado da área com sombra. O nível baixo usa uma área menor, com o mesmo mapa: menos objetos e sombra mais nítida
+  areaSombra(teto = this.tetoSombra ?? Infinity) {
+    this.tetoSombra = teto; const R = this.R = Math.min(this.raioSombra ?? 45, teto), sc = this.sun.shadow.camera;
+    if (sc.right !== R) { sc.left = sc.bottom = -R; sc.right = sc.top = R; sc.updateProjectionMatrix(); }
+  }
+  // Centro da área: à frente de quem olha, e sempre num ponto inteiro do mapa, para a borda da sombra não tremer quando se anda
+  centroSombra(foco, d, out) {
+    this.sombra.X.set(d.z, 0, -d.x).normalize(); this.sombra.Y.crossVectors(d, this.sombra.X);
+    const R = this.R, e = this.camera?.matrixWorld.elements; out.copy(foco); if (e) { const l = Math.hypot(e[8], e[10]) || 1, a = R * 0.5; out.x -= e[8] / l * a; out.z -= e[10] / l * a; }
+    const { X, Y } = this.sombra, t = 2 * R / this.sun.shadow.mapSize.x, a = out.dot(X), b = out.dot(Y);
+    return out.addScaledVector(X, Math.round(a / t) * t - a).addScaledVector(Y, Math.round(b / t) * t - b);
   }
 
   // Direção solar aproximada para a latitude do Levante (equinócio deslocado para a primavera).
@@ -194,8 +206,7 @@ export class Environment {
     // Uma lâmpada só faz o sol e, depois do crepúsculo, a lua. São duas luzes a menos em cada pixel, e a sombra nunca liga nem desliga:
     // isso obrigaria a refazer todos os shaders no meio do jogo. Na virada as duas estão fracas, e a luz do céu cobre a diferença.
     const night = 1 - day, sol = lerp(2.6, 3.5, L) * day * (1 - dark * 0.85), lua = night * 2.6, dia = day > VIRADA, forca = dia ? sol * smoothstep(VIRADA, 0.5, day) : lua * smoothstep(VIRADA, 0.04, day);
-    this.sun.position.copy(focus).addScaledVector(dia ? this.sunDir : MOON, 120);
-    this.sun.target.position.copy(focus);
+    const d = dia ? this.sunDir : MOON, c0 = this.centroSombra(focus, d, this.sun.target.position); this.sun.position.copy(c0).addScaledVector(d, 120);
     this.sun.intensity = forca; this.sun.shadow.intensity = dia ? 1 : 0.55;
     this.sunColor.setRGB(1, lerp(0.55, 0.95, day - dusk * 0.5), lerp(0.3, 0.85, day - dusk * 0.6)); this.sun.color.copy(dia ? this.sunColor : LUAR);
 

@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import './core/Motor.js';
 import { ligaSombras } from './core/Sombra.js';
+import { MapaSombra, ligaMapa } from './core/Luz.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
@@ -10,6 +11,7 @@ import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
 import { SMAAPass } from 'three/addons/postprocessing/SMAAPass.js';
 import { Rain } from './world/Rain.js';
+import { malha } from './world/Water.js';
 import { anisotropy, refreshTextures } from './world/Materials.js';
 import { GameState } from './core/GameState.js';
 import { Input } from './core/Input.js';
@@ -65,7 +67,6 @@ const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPrefere
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 const store = { get: k => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch { /* sem armazenamento */ } } };
 // Níveis de qualidade. scale: resolução máxima · msaa: amostras · ao: oclusão ambiente · lights: tochas acesas ao mesmo tempo
 export const QUALITY = {
@@ -125,8 +126,10 @@ composer.addPass(grade);
 function applyQuality() {
   const q = QUALITY[quality];
   renderer.shadowMap.enabled = true;
-  env.sun.shadow.mapSize.set(q.shadow, q.shadow);
-  world.grassScale = q.grass; world.detail = q.detail; world.nitidez = { baixa: 1, media: 1.5, alta: 2.6, ultra: 4.5 }[quality]; world.fino = { baixa: 0.7, media: 1.2, alta: 2, ultra: 3 }[quality]; world.lights = q.lights; povo.nivel(quality === 'baixa' ? 'leve' : 'normal'); cast.max = AMOUNT[quality]; anisotropy.value = Math.min(q.aniso, renderer.capabilities.getMaxAnisotropy()); refreshTextures(); refrescaLajes();
+  const leve = quality === 'baixa', tipo = leve ? THREE.BasicShadowMap : THREE.PCFSoftShadowMap;      // o tipo também escolhe a conta de luz leve (js/core/Luz.js)
+  if (renderer.shadowMap.type !== tipo) { renderer.shadowMap.type = tipo; scene.traverse(o => { if (o.material) for (const m of [].concat(o.material)) m.needsUpdate = true; }); }
+  env.sun.shadow.mapSize.set(q.shadow, q.shadow); env.poupa = leve; env.areaSombra(leve ? 40 : Infinity); env.sombra.R = env.R;
+  malha.fator = leve ? 0.68 : 1; world.grassScale = q.grass; world.detail = q.detail; world.nitidez = { baixa: 1, media: 1.5, alta: 2.6, ultra: 4.5 }[quality]; world.fino = { baixa: 0.7, media: 1.2, alta: 2, ultra: 3 }[quality]; world.lights = q.lights; povo.nivel(quality === 'baixa' ? 'leve' : 'normal'); cast.max = AMOUNT[quality]; anisotropy.value = Math.min(q.aniso, renderer.capabilities.getMaxAnisotropy()); refreshTextures(); refrescaLajes();
   grade.uniforms.uGrain.value = q.grain; bloom.enabled = q.bloom > 0;
   for (const t of [composer.renderTarget1, composer.renderTarget2]) if (t.samples !== amostras()) { t.samples = amostras(); t.dispose(); }
   if (q.ao && !ao) {
@@ -136,7 +139,7 @@ function applyQuality() {
     smaa = new SMAAPass(4, 4); composer.addPass(smaa);
   }
   if (ao) { ao.enabled = !!q.ao; smaa.enabled = !!q.smaa; }
-  if (env.sun.shadow.map) { env.sun.shadow.map.dispose(); env.sun.shadow.map = null; }
+  if (env.sun.shadow.map?.width !== q.shadow) { env.sun.shadow.map?.dispose(); env.sun.shadow.map = new MapaSombra(q.shadow, q.shadow > 2048); }
   document.getElementById('quality-label').textContent = modo === 'auto' ? `Automática (${q.label})` : q.label;
   document.getElementById('resolucao-label').textContent = resFixa ? 'Fixa' : 'Automática';
   resize();
@@ -161,11 +164,10 @@ const state = new GameState();
 const input = new Input(canvas);
 const env = new Environment(scene, renderer);
 const world = new World(scene);
-world.camera = camera;
 const player = new Player(scene, camera, input);
 // Gente e animais: escolhidos e enviados logo antes de desenhar, quando a câmera e as posições do quadro já estão prontas
 const povo = new Povo(scene), rebanho = new Rebanho(scene);
-ligaSombras(renderer);
+ligaSombras(renderer); ligaMapa(renderer, env.sun); env.camera = camera; env.sombra.C = env.sun.target.position; world.sombra = env.sombra;
 scene.onBeforeRender = (r, s, cam) => { olho.abre(cam); povo.monta(world); rebanho.monta(world); for (const c of world.canteiros) c.monta(world.focus, world.detail); };
 const audio = new AudioEngine();
 const dialogue = new Dialogue(state, input, audio);

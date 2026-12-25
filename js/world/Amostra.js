@@ -2,16 +2,13 @@
 // Começou como amostra em Jerusalém e vale para o mundo aberto. Liga e desliga no menu de pausa para comparar imagem e custo.
 import * as THREE from 'three';
 import { retexture, anisotropy, texture } from './Materials.js';
+import { RUIDO, pontos } from './Ruido.js';
 
 // Plantas das cidades numa textura só: Jerusalém no quadrado da esquerda, as outras em grade 3 x 3 no da direita
 const PW = 2048, PH = 1024, uCid = { value: [] }, uCel = { value: [] };
 const lista = [], uPlano = { value: null }, uLaje = { value: null }, uLajeN = { value: null };
 export { uLaje, uLajeN };
 export const amostra = { on: true, look: 0 };
-
-const RUIDO = `
-float aH(vec2 p){ p = fract(p * vec2(.1031, .1030)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x); }
-float aN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(aH(i), aH(i + vec2(1, 0)), f.x), mix(aH(i + vec2(0, 1)), aH(i + vec2(1, 1)), f.x), f.y); }`;
 
 export function registra(m, nome, nova, velha, remenda) {
   const antes = m.onBeforeCompile, chave = m.customProgramCacheKey?.bind(m), k = 'nova-' + nome;
@@ -45,7 +42,7 @@ const ESTILO = {
 export function parede(m, estilo) {
   const S = ESTILO[estilo] ?? { nova: 'pedra', velha: 'calcario' };
   return registra(m, 'parede' + (estilo ?? ''), S.nova, S.velha, sh => {
-    const E = S.cor ? '' : ['vMapUv', 'vNormalMapUv', 'vRoughnessMapUv', 'vAoMapUv'].map((v, i) => `#ifdef ${['USE_MAP', 'USE_NORMALMAP', 'USE_ROUGHNESSMAP', 'USE_AOMAP'][i]}\n${v} *= .78;\n#endif\n`).join('');
+    sh.uniforms.uPontos = pontos(); const E = S.cor ? '' : ['vMapUv', 'vNormalMapUv', 'vRoughnessMapUv', 'vAoMapUv'].map((v, i) => `#ifdef ${['USE_MAP', 'USE_NORMALMAP', 'USE_ROUGHNESSMAP', 'USE_AOMAP'][i]}\n${v} *= .78;\n#endif\n`).join('');
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vCasa; varying float vPe;')
       .replace('#include <project_vertex>', `#include <project_vertex>\nvPe = transformed.y; vCasa = vec2(0.);\n#ifdef USE_BATCHING\nvCasa = batchingMatrix[3].xz;\n#elif defined(CASA_UV)\nvPe = uv.y * 3.;\n#endif\n${E}`);
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec2 vCasa; varying float vPe; float aCal;${RUIDO}`)
@@ -70,15 +67,21 @@ export function parede(m, estilo) {
 // Copas: manchas de luz e sombra entre as folhas, miolo escuro e contorno irregular (só no que é verde; tronco fica como está)
 export function folhas(m) {
   return registra(m, 'folhas', null, null, sh => {
+    sh.uniforms.uPontos = pontos();
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vFo;').replace('#include <begin_vertex>', '#include <begin_vertex>\n#ifdef USE_INSTANCING\nvFo = position + instanceMatrix[3].xyz;\n#else\nvFo = (modelMatrix * vec4(position, 1.)).xyz;\n#endif');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vFo;${RUIDO}
       float aF(vec3 p) { return (aN(p.xy + p.z * .37) + aN(p.zy + p.x * .41 + 7.)) * .5; }`)
       .replace('#include <normal_fragment_begin>', `#include <normal_fragment_begin>
         float aVe = smoothstep(.0, .03, diffuseColor.g - diffuseColor.r * .96), aPt = 1. - smoothstep(45., 90., length(vViewPosition));
         if (aVe > 0.) { float f1 = aF(vFo * 3.1), f2 = mix(.5, aF(vFo * 10.), aPt), f = f1 * .5 + f2 * .5;
+          #ifndef LEVE
           if (abs(dot(normal, normalize(vViewPosition))) < (f2 - .42) * 1.7 * aPt) discard;
+          #endif
           diffuseColor.rgb *= mix(1., .42 + 1.15 * smoothstep(.3, .68, f), aVe); diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.18, 1.05, .72), aVe * f1 * .5);
-          normal = normalize(normal + (vec3(aF(vFo * 7.), aF(vFo * 7. + 31.), .5) - .5) * 1.8 * aVe * aPt); }`);
+          #ifndef LEVE
+          normal = normalize(normal + (vec3(aF(vFo * 7.), aF(vFo * 7. + 31.), .5) - .5) * 1.8 * aVe * aPt);
+          #endif
+        }`);
   });
 }
 
@@ -92,7 +95,12 @@ export function chao(m) {
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D uPlano, uLaje, uLajeN; varying vec3 vPl; float aLj;')
       .replace('// poças', `aLj = 0.;
         if (vPl.z > .999) {
-          vec3 pl = texture2D(uPlano, vPl.xy).rgb; vec3 g2 = texture2D(map, vW.xz * .071).rgb;
+          vec3 pl = texture2D(uPlano, vPl.xy).rgb;
+          #ifdef LEVE
+          vec3 g2 = big;
+          #else
+          vec3 g2 = texture2D(map, vW.xz * .071).rgb;
+          #endif
           aLj = smoothstep(.34, .6, pl.g + (g2.g - .33) * 1.5 + (det.g - .33) * .5) * smoothstep(.03, .2, pl.g);
           vec3 lj = texture2D(uLaje, vW.xz / 4.6).rgb; diffuseColor.rgb = mix(diffuseColor.rgb, lj * (.56 + .6 * g2.r) * mix(vec3(1.), vec3(.50, .49, .49), smoothstep(.1, .5, pl.b)), aLj);
           diffuseColor.rgb *= mix(vec3(1.), vec3(.30, .25, .20), pl.r);

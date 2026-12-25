@@ -1,5 +1,5 @@
 // Mundo aberto: monta o terreno, as vilas, a natureza e liga as regras do Sandbox.
-import { buildTerrainMesh, terraHeight, HALF } from '../sandbox/geography.js';
+import { buildTerrainMesh, terraHeight, HALF, aguaPerto } from '../sandbox/geography.js';
 import { buildTowns, buildNature } from '../sandbox/towns.js';
 import { Sandbox } from '../sandbox/Sandbox.js';
 import { TUNE } from '../sandbox/config.js';
@@ -28,7 +28,7 @@ export default {
     world.bounds = HALF - 62; world.lookSensitivity = 1;
     world.setTerrain(terraHeight);
     buildTerrainMesh(world);
-    const water = new Water({ size: 5200, level: 0, color: 0x2b6470, segments: 128, follow: true });
+    const water = new Water({ size: 5200, level: 0, color: 0x2b6470, segments: 128, follow: true, distancia: aguaPerto });
     water.uniforms.uAmp.value = 0.16;
     world.water = water; world.add(water.mesh);
     buildTowns(world);

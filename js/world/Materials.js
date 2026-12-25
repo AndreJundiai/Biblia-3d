@@ -12,12 +12,13 @@ const loaded = {};
 export const pbrReady = { n: 0, total: 0 };
 export const wet = { value: 0 };       // chuva: escurece e alisa o que está ao ar livre
 export let anisotropy = { value: 4 };
+const filtro = () => anisotropy.value > 1 ? THREE.LinearMipmapLinearFilter : THREE.LinearMipmapNearestFilter;      // no nível baixo, um tamanho de textura por ponto em vez de dois misturados
 function load(name, kind) {
   return loaded[name + kind] ||= new Promise(ok => {
     pbrReady.total++;
     new THREE.TextureLoader().load(`${TEX}${name}_${kind}.webp`, t => {
       t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = anisotropy.value; t.flipY = true;
-      if (kind === 'cor') t.colorSpace = THREE.SRGBColorSpace;
+      if (kind === 'cor') t.colorSpace = THREE.SRGBColorSpace; t.minFilter = filtro();
       pbrReady.n++; ok(t);
     }, undefined, () => ok(null));
   });
@@ -39,7 +40,7 @@ export function retexture(m, name) { const e = ligados.find(q => q.m === m); if 
 export const texture = load;
 // Chamada ao trocar de nível: liga ou desliga os mapas sem precisar recarregar o jogo
 export function refreshTextures() {
-  for (const k in loaded) loaded[k].then(t => { if (t && t.anisotropy !== anisotropy.value) { t.anisotropy = anisotropy.value; t.needsUpdate = true; } });
+  for (const k in loaded) loaded[k].then(t => { if (t && t.anisotropy !== anisotropy.value) { t.anisotropy = anisotropy.value; t.minFilter = filtro(); t.needsUpdate = true; } });
   ligados.forEach(vestir);
 }
 // glb: UV de arquivo glTF (V para baixo); as texturas repetem, então basta espelhar o relevo

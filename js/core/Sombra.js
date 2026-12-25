@@ -5,6 +5,7 @@ export function soSombra(m) { m.visible = false; m.castShadow = true; m.receiveS
 export function ligaSombras(renderer) {
   const mapa = renderer.shadowMap, faz = mapa.render;
   mapa.render = (luzes, cena, cam) => {
+    if (!mapa.autoUpdate && !mapa.needsUpdate) return;
     for (const o of sombras) if (!o.parent) sombras.delete(o); else if (o.userData.cheia !== false) { o.visible = true; o.updateMatrixWorld(true); }
     faz.call(mapa, luzes, cena, cam); for (const o of sombras) o.visible = false;
   };

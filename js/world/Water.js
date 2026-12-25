@@ -10,15 +10,21 @@ const WAVES = [
   [-0.9, -0.2, 0.1, 4.2],
 ];
 
+// Quadro de vértices por lado, por nível de qualidade (1 = o pedido por quem cria)
+export const malha = { fator: 1 };
+function plano(size, n, follow) {
+  const geo = new THREE.PlaneGeometry(size, size, n, n); geo.rotateX(-Math.PI / 2);
+  // Mar aberto: malha densa perto de quem olha e larga ao longe; anda junto com a câmera (as ondas são calculadas no mundo)
+  if (follow) { const p = geo.attributes.position, h = size / 2, f = v => Math.sign(v) * h * (0.02 * Math.abs(v / h) + 0.98 * Math.abs(v / h) ** 3); for (let i = 0; i < p.count; i++) { p.setX(i, f(p.getX(i))); p.setZ(i, f(p.getZ(i))); } }
+  return geo;
+}
+
 export class Water {
-  constructor({ size = 600, level = 0, color = 0x2a5560, segments = 180, follow = false }) {
+  // distancia(x, z): quão longe está a água mais próxima. As ondas morrem a 150 m; dali em diante basta uma malha lisa, com 28 vezes menos triângulos
+  constructor({ size = 600, level = 0, color = 0x2a5560, segments = 180, follow = false, distancia = null }) {
     this.level = level;
     this.uniforms = { uTime: { value: 0 }, uAmp: { value: 0.35 } };
-    const geo = new THREE.PlaneGeometry(size, size, segments, segments);
-    geo.rotateX(-Math.PI / 2);
-    // Mar aberto: malha densa perto de quem olha e larga ao longe; anda junto com a câmera (as ondas são calculadas no mundo)
-    if (follow) { const p = geo.attributes.position, h = size / 2, f = v => Math.sign(v) * h * (0.02 * Math.abs(v / h) + 0.98 * Math.abs(v / h) ** 3); for (let i = 0; i < p.count; i++) { p.setX(i, f(p.getX(i))); p.setZ(i, f(p.getZ(i))); } }
-    this.follow = follow;
+    const geo = this.fina = plano(size, Math.round(segments * malha.fator), follow); this.follow = follow; this.distancia = distancia; if (distancia) this.lisa = plano(size, 24, follow);
     const mat = new THREE.MeshStandardMaterial({ color, roughness: 0.12, metalness: 0.1, transparent: true, opacity: 0.92 });
     mat.onBeforeCompile = shader => {
       shader.uniforms.uTime = this.uniforms.uTime;
@@ -78,5 +84,5 @@ export class Water {
     return this.level + y;
   }
 
-  update(dt, focus) { this.uniforms.uTime.value += dt; if (this.follow && focus) { this.mesh.position.x = Math.round(focus.x / 4) * 4; this.mesh.position.z = Math.round(focus.z / 4) * 4; } }
+  update(dt, focus) { this.uniforms.uTime.value += dt; if (this.follow && focus) { this.mesh.position.x = Math.round(focus.x / 4) * 4; this.mesh.position.z = Math.round(focus.z / 4) * 4; if (this.lisa) this.mesh.geometry = this.distancia(focus.x, focus.z) > 165 ? this.lisa : this.fina; } }
 }

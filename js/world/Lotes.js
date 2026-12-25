@@ -97,15 +97,15 @@ export class Lotes {
   }
   // Refaz as listas só quando a câmera andou ou girou um pouco; a folga nas esferas cobre o que entra na tela até a próxima vez
   monta(foco, k = 1) {
-    const v = this.v, o = olho; if (!foco || (!this.suja && Math.abs(v.x - o.x) + Math.abs(v.y - o.y) + Math.abs(v.z - o.z) < 1.2 && v.dx * o.dx + v.dy * o.dy + v.dz * o.dz > 0.9994 && Math.abs(v.lente - o.lente) < 0.02)) return;
-    this.suja = false; v.x = o.x; v.y = o.y; v.z = o.z; v.dx = o.dx; v.dy = o.dy; v.dz = o.dz; v.lente = o.lente;
-    const L = this.lista, S = this.sombra, R = (this.world.sombraR ?? 62) + 12, K = this.world.fino ?? 1; L.length = 0; for (const b of this.lots) b.zera();
+    const v = this.v, o = olho, Z = this.world.sombra; if (!foco || (!this.suja && Math.abs(v.x - o.x) + Math.abs(v.y - o.y) + Math.abs(v.z - o.z) < 1.2 && v.dx * o.dx + v.dy * o.dy + v.dz * o.dz > 0.9994 && Math.abs(v.lente - o.lente) < 0.02 && Math.abs(v.sx - Z.X.x) + Math.abs(v.sz - Z.X.z) < 0.02)) return;
+    this.suja = false; v.sx = Z.X.x; v.sz = Z.X.z; v.x = o.x; v.y = o.y; v.z = o.z; v.dx = o.dx; v.dy = o.dy; v.dz = o.dz; v.lente = o.lente;
+    const L = this.lista, S = this.sombra, K = this.world.fino ?? 1, { X, Y, C } = Z, R = Z.R + 3; L.length = 0; for (const b of this.lots) b.zera();
     for (const q of this.quadras.values()) {
-      const dx = q.x - foco.x, dz = q.z - foco.z, df = Math.sqrt(dx * dx + dz * dz); if (df > q.longe * k + q.r) continue; const d = Math.hypot(q.x - o.x, q.y - o.y, q.z - o.z), junto = df < R + q.r;
+      const dx = q.x - foco.x, dz = q.z - foco.z, df = Math.sqrt(dx * dx + dz * dz); if (df > q.longe * k + q.r) continue; const d = Math.hypot(q.x - o.x, q.y - o.y, q.z - o.z), junto = Math.abs((q.x - C.x) * X.x + (q.z - C.z) * X.z) < R + q.r && Math.abs((q.x - C.x) * Y.x + (q.y - C.y) * Y.y + (q.z - C.z) * Y.z) < R + q.r;
       _b.center.set(q.x, q.y, q.z); _b.radius = q.r + 1.5 + d * 0.04; const vista = o.tela.intersectsSphere(_b); if (!vista && !junto) continue;
       for (const it of q.itens) {
         if (it.hidden) continue; const x = it.cx - foco.x, z = it.cz - foco.z, f = Math.sqrt(x * x + z * z); if (f > it.far * k) continue;
-        if (f < R + it.r) for (const p of it.partes[2]) S.poe(p.t.ini, f < 34 ? p.t.n : p.t.m, it.id);
+        if (junto) { const u = it.cx - C.x, h = it.cy - C.y, w = it.cz - C.z; if (Math.abs(u * X.x + w * X.z) < R + it.r && Math.abs(u * Y.x + h * Y.y + w * Y.z) < R + it.r) for (const p of it.partes[2]) S.poe(p.t.ini, f < 34 ? p.t.n : p.t.m, it.id); }
         if (!vista) continue; it.d = Math.hypot(it.cx - o.x, it.cy - o.y, it.cz - o.z) - it.r; _b.center.set(it.cx, it.cy, it.cz); _b.radius = it.r + 1.5 + Math.max(0, it.d) * 0.04; if (o.tela.intersectsSphere(_b)) { it.nivel = f < it.near * K ? 0 : 1; it.fim = f > 75 * K; L.push(it); }
       }
     }
